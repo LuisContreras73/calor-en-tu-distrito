@@ -64,7 +64,16 @@ h1 { font-size: clamp(34px, 6.4vw, 60px); line-height: 1.04; letter-spacing: -.0
 #lista li { padding: 8px 10px; border-radius: 7px; cursor: pointer; }
 #lista li small { color: var(--tenue); display: block; font-size: 12.5px; }
 #lista li[aria-selected="true"], #lista li:hover { background: var(--vb, var(--noc-b)); }
-.ayuda { font: 14px var(--sans); color: var(--tenue); margin: 10px 0 0; min-height: 1.4em; }
+.ayuda { font: 14px var(--sans); color: var(--tenue); margin: 12px 0 0; min-height: 1.4em; }
+.frase-form input::placeholder { color: var(--v, var(--noc)); opacity: .5; }
+.frase-form input.pide { background: var(--vb, var(--noc-b)); border-radius: 6px 6px 0 0; animation: pide 1.8s ease-in-out infinite; }
+@keyframes pide { 50% { box-shadow: 0 0 0 7px var(--vb, var(--noc-b)); } }
+.guia { display: flex; align-items: center; gap: 10px; font: 600 17px/1.35 var(--sans); color: var(--tinta); margin: 16px 0 0; min-height: 1.5em; }
+.guia b { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--v, var(--noc)); color: var(--sobre-v); font-size: 14px; }
+.guia.error b { background: var(--tinta); color: var(--fondo); }
+.acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.btn.ir { background: var(--v, var(--noc)); color: var(--sobre-v); border-color: transparent; }
+.btn.otra { position: fixed; right: 16px; bottom: 16px; z-index: 40; box-shadow: var(--sombra); }
 
 /* ---------- titular ---------- */
 main { overflow-x: clip; }

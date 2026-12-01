@@ -21,14 +21,19 @@
 
   <form class="frase-form" id="form" autocomplete="off" onsubmit="return false">
     <span>Nací en</span>
-    <input id="anio" type="number" inputmode="numeric" min="1930" max="2025" value="1990" aria-label="Año de nacimiento">
+    <input id="anio" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="año" aria-label="Año en que naciste" aria-describedby="guia">
     <span>y crecí en</span>
     <span class="combo">
-      <input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="lista" aria-autocomplete="list" placeholder="tu distrito" aria-label="Distrito">
+      <input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="lista" aria-autocomplete="list" placeholder="tu distrito" aria-label="Distrito donde creciste" aria-describedby="guia">
       <ul id="lista" role="listbox" hidden></ul>
     </span>
   </form>
-  <p class="ayuda"><span id="lugar"></span> <button id="ubicar" type="button" class="enlace">usar mi ubicación</button></p>
+  <p class="guia" id="guia" aria-live="polite"></p>
+  <div class="acciones">
+    <button id="ubicar" type="button" class="btn">📍 Usar mi ubicación</button>
+    <button id="ir" type="button" class="btn ir" hidden>Ver mi resultado ↓</button>
+  </div>
+  <p class="ayuda" id="lugar"></p>
 </header>
 
 <main>
@@ -112,6 +117,8 @@
     <p class="fuentes">Datos: IGP (índice de calor 1981–2020) · NASA NEX-GDDP-CMIP6 vía Google Earth Engine · INEI, límites distritales 2023 · WorldPop 2020 (población). Luis Alonzo Contreras y Jahir Nicama, UTEC, 2026.</p>
   </section>
 </main>
+
+<button id="otra" type="button" class="btn otra" hidden>↺ Otra persona</button>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="app.js"></script>

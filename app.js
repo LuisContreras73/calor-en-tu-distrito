@@ -23,7 +23,8 @@ const pal = { noc: 'noches', dia: 'días' };
 const sing = { noc: 'noche', dia: 'día' };
 const unas = () => (S.v === 'noc' ? 'unas' : 'unos'), las = () => (S.v === 'noc' ? 'las' : 'los');
 
-const S = { I: null, porU: new Map(), cache: new Map(), u: '150132', b: 1990, v: 'noc', esc: 'ssp245', paso: 0, dec: 3, zoom: 'peru', ejemplo: true, geo: null };
+const S = { I: null, porU: new Map(), cache: new Map(), u: '150132', b: 1990, v: 'noc', esc: 'ssp245', paso: 0, dec: 3, zoom: 'peru', geo: null };
+const F = { anio: false, lugar: false, bajo: false };   // lo que ya escribió la persona (si falta algo, abajo se ve un ejemplo)
 
 /* ------------------------------------------------------------------ datos */
 async function cargarIndice() {
@@ -85,9 +86,10 @@ async function elegir(u, b, { scroll = false } = {}) {
   const d = S.porU.get(u); if (!d) return;
   S.u = u; S.b = Math.max(1930, Math.min(2025, b | 0));
   DIST = d; D = await detalle(u);
-  $('#q').value = d.n; $('#anio').value = S.b;
-  $('#lugar').textContent = `${d.n}, ${d.p} (${d.d})${S.ejemplo ? ' · ejemplo: escribe el tuyo' : ''} ·`;
-  history.replaceState(null, '', `#${u}-${S.b}-${S.v}`);
+  if (document.activeElement !== $('#q')) $('#q').value = F.lugar ? d.n : '';
+  if (document.activeElement !== $('#anio')) $('#anio').value = F.anio ? S.b : '';
+  guiar();
+  history.replaceState(null, '', F.anio && F.lugar ? `#${u}-${S.b}-${S.v}` : location.pathname);
   pintarTodo(true);
   if (scroll) $('#titular').scrollIntoView({ behavior: MOV ? 'smooth' : 'auto' });
 }
@@ -544,7 +546,7 @@ function tocarMapa(ev, click) {
   const tip = $('#mapaTip');
   if (!hit) { tip.hidden = true; return; }
   const d = S.porU.get(hit);
-  if (click) { S.ejemplo = false; elegir(hit, S.b); return; }
+  if (click) { F.lugar = true; elegir(hit, S.b); return; }
   tip.innerHTML = `<b>${d.n}</b> <span class="t-sub">${d.p}, ${d.d}</span><br>${fmt(valorMapa(d, S.dec))} ${pal[S.v]} al año · ${d.h ? `${fmt(d.h)} habitantes` : 'sin dato de población'}`;
   tip.hidden = false; colocar(tip, x, y, r.width);
 }
@@ -580,8 +582,37 @@ function ubicar() {
     let u = null;
     for (const [k, g] of S.geo) { if (lon < g.bb[0] || lon > g.bb[1] || lat < g.bb[2] || lat > g.bb[3]) continue; if (g.rs.some((r) => puntoEn(lon, lat, r))) { u = k; break; } }
     if (!u) u = S.I.dist.reduce((m, d) => ((d.x - lon) ** 2 + (d.y - lat) ** 2 < (m.x - lon) ** 2 + (m.y - lat) ** 2 ? d : m)).u;
-    S.ejemplo = false; elegir(u, +$('#anio').value);
+    F.lugar = true; await elegir(u, S.b); terminar();
   }, () => { $('#lugar').textContent = 'No pudimos leer tu ubicación: escribe tu distrito.'; }, { timeout: 9000 });
+}
+
+/* ------------------------------------------------------------------ guía para llenar la frase */
+let populares = null;
+const POPULARES = () => (populares ||= [...S.I.dist].sort((a, b) => b.h - a.h).slice(0, 6));
+function guiar(error) {
+  const g = $('#guia'), a = $('#anio'), q = $('#q'), listo = F.anio && F.lugar;
+  a.classList.toggle('pide', !F.anio); q.classList.toggle('pide', F.anio && !F.lugar);
+  g.classList.toggle('error', !!error);
+  g.innerHTML = error ? `<b>!</b>${error}`
+    : !F.anio ? `<b>1</b>Escribe el año en que naciste`
+    : !F.lugar ? `<b>2</b>Ahora escribe tu distrito, o usa tu ubicación`
+    : `<b>✓</b>Listo: ${DIST ? DIST.n : ''}, ${S.b}. Puedes cambiar el año o el distrito cuando quieras.`;
+  $('#ir').hidden = !listo;
+  $('#lugar').textContent = listo ? '' : `Mientras tanto, abajo ves un ejemplo: ${DIST ? DIST.n : ''}, ${S.b}.`;
+}
+async function tomarLugar(u) {
+  res = []; mostrarLista(); F.lugar = true; $('#q').blur();
+  await elegir(u, S.b);
+  if (!F.anio) $('#anio').focus(); else terminar();
+}
+function terminar() {   // la primera vez que la frase queda completa, baja sola al resultado
+  guiar();
+  if (F.anio && F.lugar && !F.bajo) { F.bajo = true; setTimeout(() => $('#titular').scrollIntoView({ behavior: MOV ? 'smooth' : 'auto' }), 450); }
+}
+function otraPersona() {   // para pasar la tablet a la siguiente persona
+  F.anio = F.lugar = F.bajo = false; S.zoom = 'peru'; $('#otra').hidden = true;
+  scrollTo({ top: 0, behavior: 'auto' });
+  elegir('150132', 1990).then(() => setTimeout(() => $('#anio').focus(), 250));
 }
 
 /* ------------------------------------------------------------------ arranque */
@@ -589,8 +620,9 @@ async function iniciar() {
   document.body.dataset.v = S.v;
   await cargarIndice();
   const h = location.hash.slice(1).split('-');
-  if (h[0] && S.porU.has(h[0])) { S.u = h[0]; S.ejemplo = false; }
-  if (h[1]) S.b = +h[1];
+  if (h[0] && S.porU.has(h[0])) { S.u = h[0]; F.lugar = true; }
+  if (h[1] >= 1930 && h[1] <= 2025) { S.b = +h[1]; F.anio = true; }
+  F.bajo = F.anio && F.lugar;
   if (h[2] === 'dia') S.v = 'dia';
   const geo = cargarGeo();
   await elegir(S.u, S.b);
@@ -598,18 +630,30 @@ async function iniciar() {
 
   const q = $('#q');
   q.addEventListener('input', () => { res = buscar(q.value); act = res.length ? 0 : -1; mostrarLista(); });
-  q.addEventListener('focus', () => q.select());
+  q.addEventListener('focus', () => { q.select(); if (!q.value.trim()) { res = POPULARES(); act = -1; mostrarLista(); } });
   q.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { act = Math.min(res.length - 1, act + 1); mostrarLista(); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { act = Math.max(0, act - 1); mostrarLista(); e.preventDefault(); }
-    else if (e.key === 'Enter' && res[act]) { S.ejemplo = false; elegir(res[act].u, +$('#anio').value); res = []; mostrarLista(); q.blur(); }
+    else if (e.key === 'Enter' && res[act]) { tomarLugar(res[act].u); }
     else if (e.key === 'Escape') { res = []; mostrarLista(); }
   });
-  q.addEventListener('blur', () => setTimeout(() => { res = []; mostrarLista(); if (DIST) q.value = DIST.n; }, 180));
-  $('#lista').addEventListener('pointerdown', (e) => { const li = e.target.closest('li'); if (!li) return; e.preventDefault(); S.ejemplo = false; elegir(li.dataset.u, +$('#anio').value); res = []; mostrarLista(); q.blur(); });
+  q.addEventListener('blur', () => setTimeout(() => { res = []; mostrarLista(); q.value = F.lugar && DIST ? DIST.n : ''; }, 180));
+  $('#lista').addEventListener('pointerdown', (e) => { const li = e.target.closest('li'); if (!li) return; e.preventDefault(); tomarLugar(li.dataset.u); });
   const anio = $('#anio');
-  anio.addEventListener('change', () => { const b = +anio.value; if (b >= 1930 && b <= 2025) { S.ejemplo = false; elegir(S.u, b); } else anio.value = S.b; });
+  anio.addEventListener('input', () => {
+    anio.value = anio.value.replace(/\D/g, '').slice(0, 4);
+    if (anio.value.length < 4) { if (!F.anio) guiar(); return; }
+    const b = +anio.value;
+    if (b < 1930 || b > 2025) { guiar(`Ese año no está: escribe uno entre 1930 y 2025`); return; }
+    F.anio = true; elegir(S.u, b);
+    if (!F.lugar) q.focus(); else { anio.blur(); terminar(); }
+  });
+  anio.addEventListener('focus', () => anio.select());
+  anio.addEventListener('blur', () => { anio.value = F.anio ? S.b : (anio.value.length === 4 ? anio.value : ''); if (!F.anio) guiar(); });
   anio.addEventListener('keydown', (e) => { if (e.key === 'Enter') anio.blur(); });
+  $('#ir').addEventListener('click', () => $('#titular').scrollIntoView({ behavior: MOV ? 'smooth' : 'auto' }));
+  $('#otra').addEventListener('click', otraPersona);
+  addEventListener('scroll', () => { $('#otra').hidden = !(F.anio && F.lugar) || scrollY < innerHeight * .8; }, { passive: true });
   $('#ubicar').addEventListener('click', ubicar);
   document.querySelectorAll('.titular .seg button').forEach((b) => b.addEventListener('click', () => { S.v = b.dataset.v; history.replaceState(null, '', `#${S.u}-${S.b}-${S.v}`); pintarTodo(true); }));
   document.querySelectorAll('#escSeg button').forEach((b) => b.addEventListener('click', () => {
