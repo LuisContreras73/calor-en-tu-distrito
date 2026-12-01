@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tu distrito y el calor</title>
+<meta name="description" content="¿Cuántas noches y días de calor intenso hay en tu distrito desde que naciste, y cuántos habrá cuando tengas 80? Datos del IGP 1981-2020 y 12 modelos climáticos NEX-GDDP-CMIP6 para los 1891 distritos del Perú.">
+<meta property="og:title" content="¿Cuánto más calor hace en tu distrito que cuando naciste?">
+<meta property="og:description" content="Los 1891 distritos del Perú, de 1981 a 2100.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css">
+<script>try { const t = localStorage.getItem('tema'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<header class="cabeza">
+  <div class="barra-sup"><p class="marca">Olas de calor, inteligencia artificial y salud pública <span>· UTEC</span></p><button id="tema" type="button" class="btn tema"></button></div>
+  <h1>¿Cuánto más calor hace en tu distrito que cuando naciste?</h1>
+  <p class="bajada">Cada distrito del Perú tiene su propio umbral de calor intenso: lo que es una noche calurosa en Puno no lo es en Piura. Escribe dónde creciste y en qué año naciste.</p>
+
+  <form class="frase-form" id="form" autocomplete="off" onsubmit="return false">
+    <span>Nací en</span>
+    <input id="anio" type="number" inputmode="numeric" min="1930" max="2025" value="1990" aria-label="Año de nacimiento">
+    <span>y crecí en</span>
+    <span class="combo">
+      <input id="q" type="text" role="combobox" aria-expanded="false" aria-controls="lista" aria-autocomplete="list" placeholder="tu distrito" aria-label="Distrito">
+      <ul id="lista" role="listbox" hidden></ul>
+    </span>
+  </form>
+  <p class="ayuda"><span id="lugar"></span> <button id="ubicar" type="button" class="enlace">usar mi ubicación</button></p>
+</header>
+
+<main>
+  <!-- 1. Titular personal -->
+  <section class="titular" id="titular" aria-live="polite">
+    <div class="tri">
+      <div class="cifra"><p class="et" id="t0e">Cuando naciste</p><p class="num" id="t0">–</p><p class="pie" id="t0p"></p></div>
+      <div class="flecha" aria-hidden="true"></div>
+      <div class="cifra"><p class="et">2011–2020</p><p class="num" id="t1">–</p><p class="pie" id="t1p">observado</p></div>
+      <div class="flecha" aria-hidden="true"></div>
+      <div class="cifra fut"><p class="et" id="t2e">A tus 80</p><p class="num" id="t2">–</p><p class="pie" id="t2p"></p></div>
+    </div>
+    <p class="frase" id="frase"></p>
+    <div class="seg" role="tablist" aria-label="Variable">
+      <button role="tab" data-v="noc" aria-selected="true">Noches</button>
+      <button role="tab" data-v="dia" aria-selected="false">Días</button>
+    </div>
+  </section>
+
+  <!-- 2. Calendario de tu vida -->
+  <section class="bloque" id="sec-cal">
+    <div class="texto">
+      <h2 id="calH">Cada punto es una noche de tu vida</h2>
+      <p id="calP"></p>
+    </div>
+    <figure class="cal">
+      <div class="cal-lienzo"><canvas id="cal"></canvas><div class="tip" id="calTip" hidden></div></div>
+      <figcaption id="calLey"></figcaption>
+    </figure>
+  </section>
+
+  <!-- 3. Tu vida entera (scrollytelling) -->
+  <section class="scrolly" id="scrolly">
+    <figure class="pegado">
+      <div class="graf-cab"><p class="graf-tit" id="gTit"></p><p class="graf-sub" id="gSub"></p></div>
+      <div class="graf" id="graf"><svg id="svg"></svg><div class="tip" id="gTip" hidden></div></div>
+      <div class="ley" id="gLey"></div>
+    </figure>
+    <div class="pasos" id="pasos"></div>
+  </section>
+
+  <!-- 4. Generaciones -->
+  <section class="bloque" id="sec-gen">
+    <div class="texto">
+      <h2 id="genH">Lo que le toca a cada generación</h2>
+      <p id="genP"></p>
+    </div>
+    <figure class="gen"><div class="gen-lienzo" id="gen"></div><div class="tip" id="genTip" hidden></div><figcaption id="genLey"></figcaption></figure>
+  </section>
+
+  <!-- 5. Mapa -->
+  <section class="bloque mapa-sec" id="sec-mapa">
+    <div class="texto">
+      <h2>El Perú, década por década</h2>
+      <p id="mapaP"></p>
+      <div class="mapa-ctl">
+        <button id="play" type="button" class="btn">▶ Reproducir</button>
+        <input id="dec" type="range" min="0" max="7" step="1" value="3" aria-label="Década">
+        <p class="dec-et" id="decEt"></p>
+        <div class="seg chico" id="escSeg" role="tablist" aria-label="Escenario">
+          <button role="tab" data-e="ssp245" aria-selected="true">Emisiones intermedias</button>
+          <button role="tab" data-e="ssp585" aria-selected="false">Altas</button>
+        </div>
+        <button id="zoom" type="button" class="enlace"></button>
+      </div>
+      <div class="mapa-ley" id="mapaLey"></div>
+      <p class="nac" id="nac"></p>
+    </div>
+    <figure class="mapa"><canvas id="mapa"></canvas><div class="tip" id="mapaTip" hidden></div></figure>
+  </section>
+
+  <!-- 6. Método -->
+  <section class="metodo" id="metodo">
+    <h2>Cómo lo calculamos</h2>
+    <div class="cols">
+      <div><h3>Lo observado</h3><p>Índice de calor diario (sensación térmica) del IGP, 1981–2020, en una malla de unos 10 km. Cada distrito (INEI 2023) promedia las celdas que caen dentro; si es más chico que una celda, toma la más cercana. <b>Noche</b> es la mínima del día; <b>día</b>, la máxima.</p></div>
+      <div><h3>Calor intenso y ola</h3><p>Umbral propio de cada distrito: el percentil 90 de 1981–2010 para cada época del año (ventana de ±7 días). Por construcción, eso pasaba unas 36 veces al año. <b>Ola</b>: 3 o más seguidas, como en el criterio del SENAMHI. La tendencia usa la pendiente de Sen y la prueba de Mann-Kendall con preblanqueo, porque El Niño encadena años.</p></div>
+      <div><h3>Lo proyectado</h3><p><span id="mMod">12</span> modelos climáticos NASA NEX-GDDP-CMIP6 (0,25°, temperatura mínima y máxima), cada uno medido contra su propio percentil 90 de 1981–2010, por mes. Se suaviza cada modelo con una media de 11 años y se muestra la mediana y el rango del 80 % de los modelos. Escenarios SSP2-4.5 (intermedio) y SSP5-8.5 (alto). Para 2011–2020 los modelos coinciden con lo observado en los días (mediana nacional de 70 contra 65 al año), pero exageran las noches (82 contra 57): en noches, tómalos como un techo.</p></div>
+      <div><h3>Lo que no es</h3><p>No es un pronóstico ni un aviso: los avisos oficiales son del SENAMHI. No mide efectos en la salud. Lo observado termina en 2020. En Lima, distritos vecinos pueden salir iguales porque son más chicos que la celda. Con un umbral fijo de 1981–2010, en un clima más cálido casi todas las noches lo superan: eso dice cuánto se aleja el clima del que conocimos, no que cada noche será peligrosa.</p></div>
+    </div>
+    <p class="fuentes">Datos: IGP (índice de calor 1981–2020) · NASA NEX-GDDP-CMIP6 vía Google Earth Engine · INEI, límites distritales 2023 · WorldPop 2020 (población). Luis Alonzo Contreras y Jahir Nicama, UTEC, 2026.</p>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
