@@ -37,57 +37,34 @@
 </header>
 
 <main>
-  <!-- 1. Titular personal -->
-  <section class="titular" id="titular" aria-live="polite">
-    <div class="tri">
-      <div class="cifra"><p class="et" id="t0e">Cuando naciste</p><p class="num" id="t0">–</p><p class="pie" id="t0p"></p></div>
-      <div class="flecha" aria-hidden="true"></div>
-      <div class="cifra"><p class="et">2011–2020</p><p class="num" id="t1">–</p><p class="pie" id="t1p">observado</p></div>
-      <div class="flecha" aria-hidden="true"></div>
-      <div class="cifra fut"><p class="et" id="t2e">A tus 80</p><p class="num" id="t2">–</p><p class="pie" id="t2p"></p></div>
-    </div>
-    <p class="frase" id="frase"></p>
-    <div class="seg" role="tablist" aria-label="Variable">
-      <button role="tab" data-v="noc" aria-selected="true">Noches</button>
-      <button role="tab" data-v="dia" aria-selected="false">Días</button>
-    </div>
-  </section>
-
-  <!-- 2. Calendario de tu vida -->
-  <section class="bloque" id="sec-cal">
-    <div class="texto">
-      <h2 id="calH">Cada punto es una noche de tu vida</h2>
-      <p id="calP"></p>
-    </div>
-    <figure class="cal">
-      <div class="cal-lienzo"><canvas id="cal"></canvas><div class="tip" id="calTip" hidden></div></div>
-      <figcaption id="calLey"></figcaption>
-    </figure>
-  </section>
-
-  <!-- 3. Tu vida entera (scrollytelling) -->
-  <section class="scrolly" id="scrolly">
+  <!-- 1. El relato: una escena que se transforma al bajar -->
+  <section class="scrolly" id="relato">
     <figure class="pegado">
-      <div class="graf-cab"><p class="graf-tit" id="gTit"></p><p class="graf-sub" id="gSub"></p></div>
-      <div class="graf" id="graf"><svg id="svg"></svg><div class="tip" id="gTip" hidden></div></div>
+      <div class="graf-cab">
+        <div class="cab-fila">
+          <p class="graf-tit" id="gTit"></p>
+          <div class="seg mini" id="vSeg" role="tablist" aria-label="Noches o días">
+            <button role="tab" data-v="noc" aria-selected="true">Noches</button>
+            <button role="tab" data-v="dia" aria-selected="false">Días</button>
+          </div>
+        </div>
+        <p class="graf-sub" id="gSub"></p>
+      </div>
+      <div class="graf" id="esc">
+        <canvas id="lienzo"></canvas>
+        <svg id="svg"></svg>
+        <div class="capa" id="capa" hidden><b id="cN"></b><span id="cL"></span></div>
+        <div class="tip" id="gTip" hidden></div>
+      </div>
       <div class="ley" id="gLey"></div>
     </figure>
     <div class="pasos" id="pasos"></div>
   </section>
 
-  <!-- 4. Generaciones -->
-  <section class="bloque" id="sec-gen">
-    <div class="texto">
-      <h2 id="genH">Lo que le toca a cada generación</h2>
-      <p id="genP"></p>
-    </div>
-    <figure class="gen"><div class="gen-lienzo" id="gen"></div><div class="tip" id="genTip" hidden></div><figcaption id="genLey"></figcaption></figure>
-  </section>
-
   <!-- 5. Mapa -->
   <section class="bloque mapa-sec" id="sec-mapa">
     <div class="texto">
-      <h2>El Perú, década por década</h2>
+      <h2>Explora el Perú, década por década</h2>
       <p id="mapaP"></p>
       <div class="mapa-ctl">
         <button id="play" type="button" class="btn">▶ Reproducir</button>
@@ -103,6 +80,15 @@
       <p class="nac" id="nac"></p>
     </div>
     <figure class="mapa"><canvas id="mapa"></canvas><div class="tip" id="mapaTip" hidden></div></figure>
+  </section>
+
+  <!-- 4. Generaciones -->
+  <section class="bloque" id="sec-gen">
+    <div class="texto">
+      <h2 id="genH">Y a quien nace hoy</h2>
+      <p id="genP"></p>
+    </div>
+    <figure class="gen"><div class="gen-lienzo" id="gen"></div><div class="tip" id="genTip" hidden></div><figcaption id="genLey"></figcaption></figure>
   </section>
 
   <!-- 6. Método -->

@@ -225,3 +225,22 @@ svg text { font-family: var(--sans); }
   .metodo p { font-size: 15px; }
 }
 @media (pointer: coarse) { .tema { min-height: 40px; } #dec { min-height: 36px; } }
+
+/* ---------- relato: escena que se transforma ---------- */
+.cab-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.seg.mini { font-size: 12.5px; padding: 2px; flex: none; }
+.seg.mini button { padding: 4px 11px; }
+.graf { position: relative; }
+#lienzo, #esc #svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#lienzo { touch-action: pan-y; }
+#esc #svg { opacity: 0; transition: opacity .45s; pointer-events: none; overflow: visible; }
+#esc #svg.ver { opacity: 1; pointer-events: auto; }
+.capa { position: absolute; left: 0; top: 0; display: flex; align-items: baseline; gap: 10px; pointer-events: none; }
+.capa b { font: 500 clamp(44px, 6.5vw, 72px)/1 var(--serif); color: var(--v); font-variant-numeric: tabular-nums; }
+.capa span { font: 15px/1.3 var(--sans); color: var(--tenue); max-width: 260px; }
+.kick { display: block; font: 500 clamp(40px, 5vw, 56px)/1 var(--serif); color: var(--v); margin-bottom: 8px; }
+.punto-ley { width: 8px !important; height: 8px !important; border-radius: 50% !important; background: var(--tinta); }
+.punto-ley.tu { width: 11px !important; height: 11px !important; background: transparent; border: 2.5px solid var(--tinta); }
+.paso:first-child .tarjeta { font-size: 20px; }
+@media (max-width: 560px) { .capa b { font-size: 40px; } .capa span { font-size: 13px; max-width: 200px; } .kick { font-size: 36px; } }
+.capa[hidden] { display: none; }

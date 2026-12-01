@@ -23,7 +23,7 @@ const pal = { noc: 'noches', dia: 'días' };
 const sing = { noc: 'noche', dia: 'día' };
 const unas = () => (S.v === 'noc' ? 'unas' : 'unos'), las = () => (S.v === 'noc' ? 'las' : 'los');
 
-const S = { I: null, porU: new Map(), cache: new Map(), u: '150132', b: 1990, v: 'noc', esc: 'ssp245', paso: 0, dec: 3, zoom: 'peru', geo: null };
+const S = { I: null, porU: new Map(), cache: new Map(), u: '150132', b: 1990, v: 'noc', esc: 'ssp245', paso: 0, dec: 3, zoom: 'dep', geo: null };
 const F = { anio: false, lugar: false, bajo: false };   // lo que ya escribió la persona (si falta algo, abajo se ve un ejemplo)
 
 /* ------------------------------------------------------------------ datos */
@@ -90,168 +90,460 @@ async function elegir(u, b, { scroll = false } = {}) {
   if (document.activeElement !== $('#anio')) $('#anio').value = F.anio ? S.b : '';
   guiar();
   history.replaceState(null, '', F.anio && F.lugar ? `#${u}-${S.b}-${S.v}` : location.pathname);
-  pintarTodo(true);
-  if (scroll) $('#titular').scrollIntoView({ behavior: MOV ? 'smooth' : 'auto' });
+  pintarTodo();
+  if (scroll) $('#relato').scrollIntoView({ behavior: MOV ? 'smooth' : 'auto' });
 }
-function pintarTodo(anim) {
+function pintarTodo() {
   document.body.dataset.v = S.v;
-  document.querySelectorAll('.titular .seg button').forEach((b) => b.setAttribute('aria-selected', b.dataset.v === S.v));
-  titular(); calendario(anim); textosPasos(); grafica(anim, true); generaciones(); textoMapa(); mapa();
+  document.querySelectorAll('#vSeg button').forEach((b) => b.setAttribute('aria-selected', b.dataset.v === S.v));
+  prepararRelato(); relato();
+  if (ESC_[R.a].k === 'graf') grafica(false, true);
+  irEscena(R.a, false);
+  generaciones(); textoMapa(); if (!mapaVisto && S.geo) bbActual = bbDep(); mapa();
 }
 
-/* ------------------------------------------------------------------ 1. titular */
+/* ------------------------------------------------------------------ 1. el relato */
+// Una sola escena que se transforma al bajar: el año en cuadritos → el calendario de tu vida → las barras
+// → el futuro → tu año a los 80 en cuadritos → los 1891 distritos. Una idea por pantalla.
+const ESCENAS = [
+  { id: 'nacer', k: 'rej' }, { id: 'normal', k: 'rej' }, { id: 'hoy', k: 'rej' },
+  { id: 'vida', k: 'cal' }, { id: 'racha', k: 'cal' },
+  { id: 'barras', k: 'graf', p: 1 }, { id: 'tendencia', k: 'graf', p: 2 }, { id: 'modelos', k: 'graf', p: 3 }, { id: 'futuro', k: 'graf', p: 4 },
+  { id: 'a80', k: 'rej' }, { id: 'alta', k: 'rej' },
+  { id: 'enj0', k: 'enj', dec: 0 }, { id: 'enj1', k: 'enj', dec: 3 }, { id: 'enj2', k: 'enj', dec: 5 },
+];
+const ESC_ = Object.fromEntries(ESCENAS.map((e) => [e.id, e]));
+const R = { de: null, a: 'nacer', t0: 0, dur: 0, k: 1, raf: 0, svgT: 0 };
+let RL = null;   // lo que el relato necesita de la persona actual
+
 function anio80() {
   let Y = S.b + 80, et = 'A tus 80', pie = `en ${Y}`;
   if (Y > P1) { Y = P1; et = 'En 2100'; pie = `tendrás ${P1 - S.b} años`; }
   else if (Y < 2040) { Y = 2050; et = 'En 2050'; pie = `tendrías ${2050 - S.b} años`; }
   return { Y, et, pie };
 }
-function nacer() {
-  const Z = D[S.v];
-  if (S.b <= BASE1) return { val: obsEn(Z, O0, BASE1), pie: S.b < O0 ? 'lo normal en 1981–2010, el registro más antiguo' : 'lo normal en 1981–2010' };
-  return { val: modEn(Z, 'ssp245', 1, S.b), pie: `en ${S.b}, según los modelos` };
+function tipico(Z, y0, y1) {    // el año cuyo conteo queda más cerca del promedio del periodo (el más reciente si empatan)
+  const m = obsEn(Z, y0, y1); let best = y1;
+  for (let y = y1; y >= y0; y--) if (Math.abs(Z.obs[y - O0] - m) < Math.abs(Z.obs[best - O0] - m)) best = y;
+  return best;
 }
-function contar(el, a, b) {
-  if (!MOV) { el.textContent = fmt(b); return; }
-  d3.select(el).transition().duration(900).ease(d3.easeCubicOut).tween('t', () => { const i = d3.interpolateNumber(a, b); return (t) => { el.textContent = fmt(i(t)); }; });
-}
-function titular() {
-  const Z = D[S.v], p = pal[S.v];
-  const n0 = nacer(), t1 = obsEn(Z, 2011, O1), A = anio80();
-  const v80 = modEn(Z, 'ssp245', 1, A.Y), lo = modEn(Z, 'ssp245', 0, A.Y), hi = modEn(Z, 'ssp245', 2, A.Y);
-  $('#t0e').textContent = S.b <= BASE1 ? `Cuando naciste` : `Cuando naciste`;
-  $('#t0p').textContent = `${p} al año · ${n0.pie}`;
-  $('#t1p').textContent = `${p} al año · observado`;
-  $('#t2e').textContent = A.et;
-  $('#t2p').textContent = `${A.pie} · entre ${fmt(lo)} y ${fmt(hi)} según los modelos`;
-  for (const [id, v] of [['#t0', n0.val], ['#t1', t1], ['#t2', v80]]) { const el = $(id); contar(el, +(el.dataset.v || 0), Math.round(v)); el.dataset.v = Math.round(v); }
-  const r = t1 / n0.val, dec10 = Math.round(v80 / 365 * 10);
-  const cambio = t1 - n0.val < 3 ? `casi lo mismo` : r >= 1.5 ? `${fmt(r, 1)} veces más` : `${fmt(t1 - n0.val)} más al año`;
-  const cuando = S.b < O0 ? 'En los años en que creciste' : `En ${S.b}, cuando naciste,`;
-  $('#frase').innerHTML = `${cuando} ${DIST.n} tenía ${unas()} ${fmt(n0.val)} ${p} de calor intenso al año. Entre 2011 y 2020 tuvo ${fmt(t1)}: <em>${cambio}</em>. `
-    + `Si las emisiones siguen un camino intermedio, ${A.et === 'A tus 80' ? `cuando cumplas 80, en ${A.Y},` : `en ${A.Y},`} serían ${unas()} <em>${fmt(v80)}</em>: ${dec10 >= 10 ? `${S.v === 'noc' ? 'casi todas' : 'casi todos'} ${las()}` : `${dec10} de cada 10`} ${p} del año.`;
+function prepararRelato() {
+  const Z = D[S.v], b = S.b;
+  const enRango = b >= O0 && b <= O1;
+  const yNac = enRango ? b : b < O0 ? tipico(Z, O0, 1990) : tipico(Z, O0, BASE1);
+  const y0 = enRango ? b : O0;
+  const yHoy = tipico(Z, Math.max(2011, y0), O1);
+  const { olas, mejor } = rachas(Z, idxDia(y0));
+  let total = 0; for (let i = idxDia(y0); i < idxDia(O1 + 1); i++) total += Z.cal[i];
+  const A = anio80();
+  RL = {
+    Z, b, yNac, y0, yHoy, olas, mejor, total, A, modo: enRango ? 'real' : b < O0 ? 'antes' : 'despues',
+    base: obsEn(Z, O0, BASE1), t1: obsEn(Z, 2011, O1),
+    nNac: Z.obs[yNac - O0], nHoy: Z.obs[yHoy - O0],
+    v80: Math.round(modEn(Z, 'ssp245', 1, A.Y)), lo: Math.round(modEn(Z, 'ssp245', 0, A.Y)), hi: Math.round(modEn(Z, 'ssp245', 2, A.Y)),
+    v80h: Math.round(modEn(Z, 'ssp585', 1, A.Y)),
+  };
 }
 
-/* ------------------------------------------------------------------ 2. calendario */
-let calRevelado = false, calAnim = 1;
-function calendario(anim) {
-  const Z = D[S.v], p = pal[S.v];
-  const y0 = S.b > O1 ? O0 : Math.max(O0, S.b), desde = idxDia(y0), hasta = idxDia(O1 + 1);
-  let calientes = 0; for (let i = desde; i < hasta; i++) calientes += Z.cal[i];
-  const { olas, mejor } = rachas(Z, desde);
-  const mesU = MESES[new Date(Date.UTC(2001, 0, 1 + Z.um)).getUTCMonth()];
-  const verbo = S.v === 'noc' ? `no baja de` : `pasa de`;
-  $('#calH').textContent = S.v === 'noc' ? 'Cada punto es una noche de tu vida' : 'Cada punto es un día de tu vida';
-  const intro = S.b > O1 ? `Naciste después de 2020, cuando terminan los registros: este es el calendario de ${DIST.n} de 1981 a 2020.`
-    : S.b < O0 ? `Los registros empiezan en 1981. Desde entonces, ${DIST.n} tuvo` : `Desde que naciste hasta 2020, ${DIST.n} tuvo`;
-  const total = hasta - desde;
-  let t = S.b > O1 ? `${intro} ` : `${intro} <b>${fmt(calientes)} ${p} de calor intenso</b> de ${fmt(total)}. `;
-  t += `Aquí, ${S.v === 'noc' ? 'una noche' : 'un día'} de ${mesU} cuenta si la sensación térmica ${verbo} ${fmt(Z.u, 1)} °C. `;
-  t += `${fmt(olas)} veces fueron <b>olas</b>: tres o más seguidas.`;
-  if (mejor) {
-    const ini = fechaDe(mejor.i).getUTCFullYear();
-    t += ` En ${oscuro() ? 'blanco' : 'negro'}, la racha más larga: <b>${fmt(mejor.L)} ${p} seguid${S.v === 'noc' ? 'as' : 'os'}</b> desde el ${fechaTxt(mejor.i)}${NINO.has(ini) ? ', con El Niño' : ''}.`;
-  }
-  $('#calP').innerHTML = t;
-  $('#calLey').innerHTML = `<span class="ley-chip"><i style="background:var(--vc)"></i>${S.v === 'noc' ? 'noche' : 'día'} de calor intenso</span><span class="ley-chip"><i style="background:var(--v)"></i>dentro de una ola (3 o más)</span><span class="ley-chip"><i style="background:var(--tinta)"></i>racha más larga</span><span class="ley-chip">a la derecha: total del año</span>`;
-  S.calInfo = { y0, mejor };
-  if (anim && calRevelado && MOV) animarCal(); else dibujarCal(1);
+/* palabras para personas: proporciones y fechas en vez de cifras sueltas */
+const g = (fem, masc) => (S.v === 'noc' ? fem : masc);
+const cuantas = (n) => (n === 1 ? `1 ${sing[S.v]}` : `${fmt(n)} ${pal[S.v]}`);
+function veces(r) {
+  if (r < 1.12) return 'casi lo mismo que';
+  if (r < 1.4) return `un ${fmt(Math.round((r - 1) * 100 / 5) * 5)} % más que`;
+  if (r < 1.75) return 'una vez y media';
+  if (r < 2.4) return 'el doble de';
+  if (r < 3.4) return 'el triple de';
+  return `${fmt(r, 0)} veces`;
 }
-function animarCal() {
-  const t0 = performance.now();
-  const paso = (t) => { calAnim = Math.min(1, (t - t0) / 1400); dibujarCal(calAnim); if (calAnim < 1) requestAnimationFrame(paso); };
-  requestAnimationFrame(paso);
+function deCada(n) {
+  if (n >= 350) return g('casi todas', 'casi todos');
+  const k = 365 / n;
+  return k >= 1.8 ? `1 de cada ${fmt(Math.round(k))}` : `${fmt(Math.round(n / 365 * 10))} de cada 10`;
 }
-function dibujarCal(prog) {
-  const cv = $('#cal'), Z = D[S.v]; if (!Z) return;
-  const W = cv.parentElement.clientWidth; if (W < 50) return;
-  const { y0, mejor } = S.calInfo;
-  const filas = O1 - y0 + 1, L = 40, R = W < 500 ? 46 : 74, T = 18;
-  const cw = (W - L - R) / 366, rh = Math.max(6, Math.min(15, Math.round(cw * 5.6)));
-  const H = T + filas * rh + 4;
-  const dpr = window.devicePixelRatio || 1;
-  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + 'px';
-  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-  const colV = css('--v'), colC = css('--vc'), colT = css('--tinta'), colR = css('--rejilla'), colS = css('--tenue');
-  c.font = `${TABLET ? 13 : 11}px Archivo, sans-serif`; c.fillStyle = colS; c.textBaseline = 'middle';
-  for (let m = 0; m < 12; m++) { const doy = Math.round((Date.UTC(2001, m, 1) - Date.UTC(2001, 0, 1)) / 864e5); c.fillText(W < 500 ? MES3[m][0].toUpperCase() : MES3[m], L + doy * cw, 8); }
-  const visibles = Math.ceil(filas * prog);
-  const mx = Math.max(...Z.obs.slice(y0 - O0));
-  const mIni = mejor ? mejor.i : -1, mFin = mejor ? mejor.i + mejor.L : -1;
-  for (let r = 0; r < visibles; r++) {
-    const y = y0 + r, top = T + r * rh, i0 = idxDia(y), i1 = idxDia(y + 1);
-    c.fillStyle = colR; c.fillRect(L, top, (i1 - i0) * cw, rh - 1);
-    for (let i = i0; i < i1; i++) {
-      if (!Z.cal[i]) continue;
-      c.fillStyle = i >= mIni && i < mFin ? colT : Z.racha[i] >= 3 ? colV : colC;
-      c.fillRect(L + (i - i0) * cw, top, Math.max(cw, .9), rh - 1);
-    }
-    if (y % 5 === 0 || r === 0) { c.fillStyle = colS; c.textAlign = 'right'; c.fillText(y, L - 6, top + rh / 2); c.textAlign = 'left'; }
-    const n = Z.obs[y - O0], bw = (R - 26) * n / Math.max(mx, 1);
-    c.fillStyle = NINO.has(y) ? colV : colC; c.fillRect(W - R + 6, top + 1, bw, rh - 3);
-    if (n === mx) { c.fillStyle = colT; c.fillText(fmt(n), W - R + 8 + bw, top + rh / 2); }
-  }
-  S.calGeo = { L, T, cw, rh, y0, filas, W };
+function hastaCuando(n) {
+  if (n >= 358) return 'diciembre';
+  const f = new Date(Date.UTC(2001, 0, Math.max(1, Math.round(n)))), d = f.getUTCDate();
+  return `${d <= 10 ? 'inicios' : d <= 20 ? 'mediados' : 'fines'} de ${MESES[f.getUTCMonth()]}`;
 }
-function tipCal(ev) {
-  const g = S.calGeo, tip = $('#calTip'); if (!g || !D) return;
-  const rect = $('#cal').getBoundingClientRect(), x = ev.clientX - rect.left, y = ev.clientY - rect.top;
-  const r = Math.floor((y - g.T) / g.rh), col = Math.floor((x - g.L) / g.cw);
-  if (r < 0 || r >= g.filas || col < 0 || col > 365) { tip.hidden = true; return; }
-  const Y = g.y0 + r, i = idxDia(Y) + col; if (i >= idxDia(Y + 1)) { tip.hidden = true; return; }
-  const Z = D[S.v], caliente = Z.cal[i], L = Z.racha[i];
-  tip.innerHTML = `<b>${fechaTxt(i)}</b><br>${caliente ? `${sing[S.v]} de calor intenso${L >= 3 ? ` · ola de ${L} ${pal[S.v]}` : ''}` : `<span class="t-sub">${sing[S.v]} normal</span>`}`;
-  tip.hidden = false; colocar(tip, x, y, g.W);
-}
-function colocar(tip, x, y, W) {
-  const w = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(W - w, x - w / 2)) + 'px'; tip.style.top = (y - tip.offsetHeight - 12) + 'px';
+function cuandoA80() {
+  const A = RL.A;
+  return A.et === 'A tus 80' ? `A tus 80 años, en ${A.Y}` : A.et === 'En 2100' ? `En 2100, cuando tengas ${P1 - S.b} años` : `En 2050, cuando tengas ${2050 - S.b} años`;
 }
 
-/* ------------------------------------------------------------------ 3. tu vida entera (scrollytelling) */
-const PASOS = 6;
-function textosPasos() {
-  const Z = D[S.v], p = pal[S.v], s = sing[S.v];
-  const base = obsEn(Z, O0, BASE1), t1 = obsEn(Z, 2011, O1);
+function textosEscenas() {
+  const Z = RL.Z, p = pal[S.v], un1 = g('una noche', 'un día');
   const mesU = MESES[new Date(Date.UTC(2001, 0, 1 + Z.um)).getUTCMonth()];
+  const T = {};
+  const nac = RL.modo === 'real' ? `<span class="kick">${S.b}</span>Naciste en ${S.b} en ${DIST.n}. Este es tu primer año: ${idxDia(S.b + 1) - idxDia(S.b)} ${p}, ${g('una', 'uno')} por cuadrito. Cada fila es un mes.`
+    : RL.modo === 'antes' ? `<span class="kick">${S.b}</span>Naciste en ${S.b}. Los registros del clima empiezan en 1981, cuando tenías ${O0 - S.b} años. Este es ${RL.yNac}, un año típico de esa década en ${DIST.n}: ${g('una noche', 'un día')} por cuadrito, una fila por mes.`
+    : `<span class="kick">${S.b}</span>Naciste en ${S.b}; los registros llegan hasta 2020. Así era un año normal en ${DIST.n} antes de ti: ${RL.yNac}, ${g('una noche', 'un día')} por cuadrito, una fila por mes.`;
+  T.nacer = nac + `<span class="t-chico">Baja despacio: la escena cambia contigo ↓</span>`;
+  const r0 = RL.nNac / RL.base, ninoN = NINO.has(RL.yNac);
+  T.normal = `En ${RL.yNac}, <em>${cuantas(RL.nNac)}</em> ${RL.nNac === 1 ? 'fue' : 'fueron'} de calor intenso: aquí, ${un1} de ${mesU} cuenta si la sensación térmica ${S.v === 'noc' ? 'no baja de' : 'pasa de'} ${fmt(Z.u, 1)} °C. `
+    + (r0 > 1.5 ? `Fue un año fuera de lo común${ninoN ? ', con El Niño' : ''}: lo normal eran unas ${fmt(RL.base)}.` : r0 < .6 ? `Fue un año fresco: lo normal eran unas ${fmt(RL.base)}.` : `Eso era lo normal: unas ${fmt(RL.base)} al año, ${deCada(RL.base)}.`)
+    + `<span class="t-chico">Los cuadritos más fuertes son olas: tres o más seguid${g('as', 'os')}.</span>`;
+  const edadHoy = RL.yHoy - S.b, rr = RL.t1 / RL.base;
+  T.hoy = `Ahora salta a ${RL.yHoy}${edadHoy > 0 ? `, cuando tenías ${edadHoy} años` : ''}: <em>${cuantas(RL.nHoy)}</em>. `
+    + (rr < 1.12 ? `En ${DIST.n} casi no cambió: entre 2011 y 2020 el promedio fue ${fmt(RL.t1)}.` : `Fue un año típico de la última década: entre 2011 y 2020 el promedio fue ${fmt(RL.t1)}, <em>${veces(rr)} lo normal</em>.`)
+    + `<span class="t-chico">Los puntos marcan ${las()} ${p} calurosas de ${RL.yNac}, para comparar.</span>`;
+  T.vida = `Junta todos ${RL.modo === 'real' ? 'tus años' : 'los años con datos'}: cada fila es uno, de ${RL.y0} a 2020. Suman <em>${fmt(RL.total)} ${p} de calor intenso</em> y ${fmt(RL.olas)} olas.`
+    + `<span class="t-chico">A la derecha, el total de cada año. Los años de El Niño saltan a la vista.</span>`;
+  if (RL.mejor) {
+    const L = RL.mejor.L, ini = fechaDe(RL.mejor.i).getUTCFullYear(), meses = Math.floor(L / 30);
+    T.racha = `La racha más larga empezó el ${fechaTxt(RL.mejor.i)}: <em>${fmt(L)} ${p} seguid${g('as', 'os')}</em> de calor intenso`
+      + (meses >= 1 ? `, más de ${meses === 1 ? 'un mes' : `${meses} meses`} sin ${g('una noche fresca', 'un día fresco')}` : '') + `${NINO.has(ini) || NINO.has(ini + 1) ? '. Fue con El Niño' : ''}.`;
+  } else T.racha = `En estos años no hubo rachas: ${p} de calor intenso sueltas.`;
   const picos = Z.obs.map((n, i) => ({ y: O0 + i, n })).sort((a, b) => b.n - a.n).slice(0, 2).sort((a, b) => a.y - b.y);
   const ni = picos.filter((q) => NINO.has(q.y));
+  T.barras = `Ahora cuenta cuántas tuvo cada año y ponlas en fila. ${picos.map((q) => `${q.y} tuvo ${fmt(q.n)}`).join(' y ')}${ni.length ? `: ${ni.length > 1 ? 'los dos con' : 'con'} El Niño` : ''}.`
+    + (S.b > O0 && S.b <= O1 ? `<span class="t-chico">En gris, los años antes de que nacieras.</span>` : '');
   const tr = DIST[S.v].t, pv = DIST[S.v].pv;
-  const A = anio80(), mh = Z.mh, nm = S.I.meta.modelos.length;
-  const v80 = modEn(Z, 'ssp245', 1, A.Y), lo = modEn(Z, 'ssp245', 0, A.Y), hi = modEn(Z, 'ssp245', 2, A.Y), v80h = modEn(Z, 'ssp585', 1, A.Y);
-  const a80 = A.et === 'A tus 80' ? `cuando cumplas 80, en ${A.Y}` : `en ${A.Y}`;
-  const T = [];
-  T.push(`Empecemos por lo normal. Para ${DIST.n} tomamos sus ${p} de 1981 a 2010 y marcamos el 10 % más caluroso de cada época del año. Una ${s === 'día' ? 'jornada' : 'noche'} de ${mesU} entra si la sensación térmica ${S.v === 'noc' ? 'no baja de' : 'pasa de'} ${fmt(Z.u, 1)} °C. Así definido, pasaba <em>unas ${fmt(base)} veces al año</em>: la línea punteada.`);
-  T.push(`Esto es lo que pasó de verdad. Cada barra es un año${S.b > O0 && S.b <= O1 ? '; en gris, los años antes de que nacieras' : ''}. ${picos.map((q) => `${q.y} tuvo ${fmt(q.n)}`).join(' y ')}${ni.length ? `: ${ni.length > 1 ? 'los dos con' : 'con'} El Niño` : ''}. En 2011–2020 el promedio fue <em>${fmt(t1)} al año</em>.`);
-  let tt;
-  if (tr <= 0) tt = `La línea recta es la tendencia de 1981 a 2020, y aquí no sube: ${fmt(tr, 1)} ${p} por década. El calor en este distrito ha ido y venido con El Niño.`;
-  else if (pv < .05) tt = `La línea recta es la tendencia: <em>${fmt(tr, 1)} ${p} más por década</em>. Con la prueba de Mann-Kendall, una subida así saldría por puro azar ${pv < .01 ? 'menos de 1 vez de cada 100' : `unas ${fmt(Math.max(1, Math.round(pv * 100)))} veces de cada 100`}.<span class="t-chico">Preblanqueamos la serie para que los años de El Niño seguidos no inflen la prueba.</span>`;
-  else tt = `La línea recta es la tendencia: ${fmt(tr, 1)} ${p} más por década. Pero los años de El Niño pesan tanto que la prueba de Mann-Kendall todavía no la separa del azar (p = ${fmt(pv, 2)}).<span class="t-chico">Con diez años más de datos la respuesta podría cambiar.</span>`;
-  T.push(tt);
-  let tm = `Ahora entran ${nm} modelos climáticos. No saben en qué año cae cada El Niño, por eso su curva es suave. Para 2011–2020 su mediana da <em>${fmt(mh)} ${p} al año</em>; lo observado fue ${fmt(t1)}.`;
-  if (mh > t1 * 1.35) tm += ` En este distrito los modelos ya iban por encima de lo observado: lee su futuro como un techo, no como una cifra exacta.`;
-  else if (mh < t1 / 1.35) tm += ` Aquí los modelos se quedan cortos frente a lo observado: el futuro podría ser más caluroso.`;
-  else tm += ` Coinciden bastante bien.`;
-  T.push(tm);
-  T.push(`Si las emisiones siguen un camino intermedio, ${a80} ${DIST.n} tendría <em>${unas()} ${fmt(v80)} ${p} de calor intenso al año</em>. Según el modelo, entre ${fmt(lo)} y ${fmt(hi)}.<span class="t-chico">Ya no serían ${S.v === 'noc' ? 'raras' : 'raros'}: el umbral sigue siendo el de 1981–2010.</span>`);
-  T.push(`Con emisiones altas serían <em>${fmt(v80h)}</em>. La distancia entre las dos curvas es lo que todavía se puede decidir.<span class="t-chico">Pasa el dedo o el cursor por la gráfica para ver cualquier año.</span>`);
-  const cont = $('#pasos');
+  T.tendencia = tr <= 0 ? `La línea recta es la tendencia de 1981 a 2020, y aquí no sube. El calor en ${DIST.n} ha ido y venido con El Niño.`
+    : pv < .05 ? `La línea recta es la tendencia: <em>${fmt(tr, 1)} ${p} más cada diez años</em>. No es casualidad: una subida así saldría por puro azar ${pv < .01 ? 'menos de 1 vez de cada 100' : `unas ${fmt(Math.max(1, Math.round(pv * 100)))} veces de cada 100`}.<span class="t-chico">Prueba de Mann-Kendall con preblanqueo, para que los años de El Niño seguidos no la inflen.</span>`
+    : `La línea recta es la tendencia: ${fmt(tr, 1)} ${p} más cada diez años. Pero El Niño pesa tanto que todavía no se puede separar del azar.<span class="t-chico">Mann-Kendall con preblanqueo, p = ${fmt(pv, 2)}. Con más años de datos la respuesta podría cambiar.</span>`;
+  const mh = Z.mh, nm = S.I.meta.modelos.length;
+  T.modelos = `Para mirar adelante usamos ${nm} modelos del clima. Primero, una prueba: ¿reproducen el pasado? Para 2011–2020 dan ${fmt(mh)} al año; lo observado fue ${fmt(RL.t1)}. `
+    + (mh > RL.t1 * 1.35 ? `Aquí se pasan: lee su futuro como un techo, no como una cifra exacta.` : mh < RL.t1 / 1.35 ? `Aquí se quedan cortos: el futuro podría ser más caluroso.` : `Coinciden bastante bien.`)
+    + `<span class="t-chico">La banda es el rango del 80 % de los modelos; la línea, su mediana.</span>`;
+  T.futuro = `Esto es lo que viene si el mundo reduce algo sus emisiones, pero no lo suficiente. Arriba, tu edad en cada año. ${cuandoA80()}: <em>${fmt(RL.v80)} al año</em>.`;
+  T.a80 = `${cuandoA80()}, ${DIST.n} tendría <em>${fmt(RL.v80)} ${p} de calor intenso al año</em>. Es como si de enero a ${hastaCuando(RL.v80)} tod${g('as las noches', 'os los días')} fueran así, sin pausa. Lo normal eran ${fmt(RL.base)}.`
+    + `<span class="t-chico">Para el futuro los modelos dicen cuántas, no en qué fechas: las ponemos en orden para que se vea cuánto es. Rango de los modelos: ${fmt(RL.lo)} a ${fmt(RL.hi)}.</span>`;
+  const quedan = Math.max(0, 365 - RL.v80h);
+  T.alta = `Y si las emisiones siguen subiendo, con cada vez más petróleo, gas y carbón: <em>${fmt(RL.v80h)}</em>. ${quedan > 5 ? `Quedarían ${fmt(quedan)} ${p} normales en todo el año.` : `Prácticamente tod${g('as', 'os')}.`}`
+    + `<span class="t-chico">La diferencia entre ${fmt(RL.v80)} y ${fmt(RL.v80h)} es lo que todavía se puede decidir.</span>`;
+  const E = estadEnj();
+  T.enj0 = `Tu distrito no está solo. Cada punto es uno de los 1891 distritos del Perú; su tamaño, cuánta gente vive ahí. En 1981–1990 casi todos estaban cerca de lo normal.`;
+  T.enj1 = `2011–2020: los puntos se corrieron a la derecha. ${fmt(E.nDoble)} distritos ya tenían el doble de lo normal o más, y ahí vivían <em>${fmt(E.pobDoble / 1e6, 1)} millones de personas</em>. ${DIST.n}: ${fmt(E.mio3)}, ${E.pct >= 50 ? `más que el ${fmt(E.pct)} % de los distritos` : 'menos que la mayoría de los distritos'}.`;
+  T.enj2 = `2051–2060, con emisiones intermedias. Una persona promedio en el Perú tendría <em>${fmt(E.prom5)} ${p} de calor intenso al año</em>. ${DIST.n}: ${fmt(E.mio5)}.`
+    + `<span class="t-chico">Más abajo puedes recorrer el mapa década por década.</span>`;
+  return T;
+}
+function estadEnj() {
+  const ds = S.I.dist, v = S.v;
+  let nDoble = 0, pobDoble = 0, hab = 0, suma5 = 0;
+  for (const d of ds) {
+    const m = d[v].m, base = (m[0] + m[1] + m[2]) / 3;
+    if (m[3] >= 2 * base) { nDoble++; pobDoble += d.h; }
+    hab += d.h; suma5 += d.h * m[5];
+  }
+  const vals = ds.map((d) => d[v].m[3]).sort((a, b) => a - b), mio3 = DIST[v].m[3];
+  return { nDoble, pobDoble, prom5: suma5 / hab, mio3, mio5: DIST[v].m[5], pct: Math.round(100 * d3.bisectLeft(vals, mio3) / vals.length) };
+}
+
+function relato() {
+  const T = textosEscenas(), cont = $('#pasos');
   if (!cont.children.length) {
-    for (let i = 0; i < PASOS; i++) { const d = document.createElement('div'); d.className = 'paso'; d.dataset.i = i; d.innerHTML = '<div class="tarjeta"></div>'; cont.appendChild(d); }
-    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { S.paso = +e.target.dataset.i; marcarPaso(); grafica(true); } }), { rootMargin: innerWidth >= 900 ? '-45% 0px -50% 0px' : '-68% 0px -30% 0px' });
+    ESCENAS.forEach((e) => { const d = document.createElement('div'); d.className = 'paso'; d.dataset.id = e.id; d.innerHTML = '<div class="tarjeta"></div>'; cont.appendChild(d); });
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) irEscena(e.target.dataset.id, true); }),
+      { rootMargin: innerWidth >= 900 ? '-45% 0px -50% 0px' : '-68% 0px -30% 0px' });
     cont.querySelectorAll('.paso').forEach((d) => io.observe(d));
   }
-  cont.querySelectorAll('.tarjeta').forEach((t, i) => { t.innerHTML = T[i]; });
-  marcarPaso();
-  $('#gTit').textContent = `${S.v === 'noc' ? 'Noches' : 'Días'} de calor intenso al año en ${DIST.n}`;
+  cont.querySelectorAll('.paso').forEach((d) => { d.querySelector('.tarjeta').innerHTML = T[d.dataset.id]; });
 }
-function marcarPaso() { document.querySelectorAll('.paso').forEach((d) => d.classList.toggle('activo', +d.dataset.i === S.paso)); }
+function marcarPaso() { document.querySelectorAll('.paso').forEach((d) => d.classList.toggle('activo', d.dataset.id === R.a)); }
+
+function durEsc(de, a) {
+  const A = ESC_[a], B = ESC_[de]; if (!B) return 900;
+  if (A.k === 'rej' && B.k === 'rej') return a === 'alta' ? 1300 : 1700;
+  if (A.k === 'rej' && B.k !== 'cal') return a === 'nacer' ? 1100 : 1900;
+  if ((A.k === 'rej' && B.k === 'cal') || (A.k === 'cal' && B.k === 'rej')) return 1400;
+  if ((a === 'barras' && B.k === 'cal') || (de === 'barras' && A.k === 'cal')) return 1200;
+  if (A.k === 'enj') return 1200;
+  return 800;
+}
+function irEscena(id, anim = true) {
+  const a = ESC_[id]; if (!a || !D) return;
+  const cambio = R.a !== id;
+  if (cambio) { R.de = R.a; R.a = id; }
+  marcarPaso();
+  const de = ESC_[R.de];
+  R.dur = !anim || !MOV || !cambio ? 0 : durEsc(R.de, id);
+  R.t0 = performance.now(); R.k = R.dur ? 0 : 1;
+  const svg = $('#svg'); clearTimeout(R.svgT);
+  if (a.k === 'graf') {
+    S.paso = a.p; const desdeCal = cambio && de && de.k === 'cal';
+    grafica(anim && cambio && !desdeCal);
+    if (desdeCal && R.dur) R.svgT = setTimeout(() => svg.classList.add('ver'), R.dur - 60); else svg.classList.add('ver');
+  } else svg.classList.remove('ver');
+  cabecera(a);
+  $('#gTip').hidden = true;
+  cancelAnimationFrame(R.raf);
+  const loop = (t) => { R.k = R.dur ? Math.min(1, (t - R.t0) / R.dur) : 1; dibujar(); if (R.k < 1) R.raf = requestAnimationFrame(loop); };
+  R.raf = requestAnimationFrame(loop);
+}
+function cabecera(a) {
+  $('#gTit').textContent = `${DIST.n}: ${pal[S.v]} de calor intenso`;
+  const chip = (col, t, ex = '') => `<span class="ley-chip"><i style="background:${col}${ex}"></i>${t}</span>`;
+  const capa = $('#capa'); capa.hidden = a.k !== 'rej';
+  if (a.k === 'rej') {
+    const fut = a.id === 'a80' || a.id === 'alta';
+    $('#gSub').textContent = fut ? `cada cuadrito, ${g('una noche', 'un día')} de un año a tus 80 · en orden, no por fecha` : `cada cuadrito es ${g('una noche', 'un día')} · una fila por mes`;
+    $('#gLey').innerHTML = fut
+      ? chip('var(--v)', 'emisiones intermedias') + (a.id === 'alta' ? chip('var(--alto-l)', 'además, con emisiones altas') : '') + chip('var(--rejilla)', g('noche normal', 'día normal'))
+      : chip('var(--vc)', `${sing[S.v]} de calor intenso`) + chip('var(--v)', 'parte de una ola') + (a.id === 'hoy' ? `<span class="ley-chip"><i class="punto-ley"></i>${RL.yNac}</span>` : '');
+  } else if (a.k === 'cal') {
+    $('#gSub').textContent = `cada fila es un año, de ${RL.y0} a 2020 · cada punto, ${g('una noche', 'un día')}`;
+    $('#gLey').innerHTML = chip('var(--vc)', `${sing[S.v]} de calor intenso`) + chip('var(--v)', 'parte de una ola') + chip('var(--tinta)', 'racha más larga') + '<span class="ley-chip">a la derecha: total del año</span>';
+  } else if (a.k === 'enj') {
+    $('#gSub').textContent = `${DECS[a.dec]}${a.dec >= 4 ? ' · mediana de los modelos, emisiones intermedias' : ' · observado'} · cada punto es un distrito; su tamaño, la población`;
+    $('#gLey').innerHTML = leyendaClases(clases(S.v), pal[S.v]).replace('<br>', '') + '<span class="ley-chip"><i class="punto-ley tu"></i>tu distrito</span>';
+  }
+}
+
+/* --- pintura del lienzo --- */
+function lienzo() {
+  const cv = $('#lienzo'), box = $('#esc'), W = box.clientWidth, H = box.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  return { c, W, H };
+}
+function paleta() { return { v: css('--v'), vc: css('--vc'), t: css('--tinta'), r: css('--rejilla'), s: css('--tenue'), alto: css('--alto-l'), f: css('--fondo') }; }
+function dibujar() {
+  if (!D || !RL) return;
+  const { c, W, H } = lienzo(); if (W < 50 || H < 50) return;
+  const P = paleta(), a = ESC_[R.a], de = ESC_[R.de], e = d3.easeCubicInOut(R.k), k = R.k;
+  c.font = `${TABLET ? 13 : 11}px Archivo, sans-serif`; c.textBaseline = 'middle';
+  if (de && R.k < 1 || de && (de.k !== a.k)) {
+    if (de.k === 'rej' && a.k === 'cal') return morphRejCal(c, W, H, P, e);
+    if (de.k === 'cal' && a.k === 'rej' && R.a === 'hoy') return morphRejCal(c, W, H, P, 1 - e);
+    if (de.k === 'cal' && R.a === 'barras') return morphBarras(c, W, H, P, e);
+    if (R.de === 'barras' && a.k === 'cal') return morphBarras(c, W, H, P, 1 - e);
+    if (de.k !== a.k && R.k < 1) { c.globalAlpha = 1 - e; pintar(c, W, H, P, de, 1, null); c.globalAlpha = 1; }
+  }
+  pintar(c, W, H, P, a, k, de, de && de.k !== a.k ? e : 1);
+}
+function pintar(c, W, H, P, esc, k, de, alfa = 1) {
+  c.globalAlpha = alfa;
+  if (esc.k === 'rej') pintarRej(c, W, H, P, esc.id, k, de);
+  else if (esc.k === 'cal') pintarCal(c, W, H, P, esc.id === 'racha' ? (de && de.id === 'vida' ? d3.easeCubicInOut(k) : 1) : (de && de.id === 'racha' ? 1 - d3.easeCubicInOut(k) : 0), 1);
+  else if (esc.k === 'enj') pintarEnj(c, W, H, P, esc, k, de);
+  c.globalAlpha = 1;
+}
+
+// el año en cuadritos: 12 filas (meses) × 31 columnas
+const cacheDias = new Map();
+function diasDe(Y) {
+  if (!cacheDias.has(Y)) {
+    const o = []; const i0 = Y ? idxDia(Y) : 0, n = Y ? idxDia(Y + 1) - i0 : 365;
+    for (let j = 0; j < n; j++) { const f = Y ? fechaDe(i0 + j) : new Date(Date.UTC(2001, 0, 1 + j)); o.push({ gi: Y ? i0 + j : -1, m: f.getUTCMonth(), d: f.getUTCDate() - 1 }); }
+    cacheDias.set(Y, o);
+  }
+  return cacheDias.get(Y);
+}
+function geoRej(W, H) {
+  const L = W < 500 ? 22 : 40, T = W < 500 ? 64 : 84;
+  const s = Math.max(4, Math.min((W - L - 6) / 31, (H - T - 8) / 12, 30));
+  const ox = L + Math.max(0, (W - L - 31 * s) / 2 - (W < 500 ? 0 : 20)), oy = T + Math.max(0, (H - T - 12 * s) / 2 - 10);
+  return { s, ox, oy, gap: s > 9 ? 2 : 1 };
+}
+function colorDia(P, Z, gi) { return !Z.cal[gi] ? P.r : Z.racha[gi] >= 3 ? P.v : P.vc; }
+function pintarRej(c, W, H, P, id, k, de) {
+  const G = geoRej(W, H), Z = RL.Z, s = G.s, q = s - G.gap;
+  const deId = de && de.k === 'rej' ? de.id : null, nuevo = !de || de.k !== 'rej';
+  c.fillStyle = P.s; c.textAlign = 'right';
+  for (let m = 0; m < 12; m++) c.fillText(W < 500 ? MES3[m][0].toUpperCase() : MES3[m], G.ox - 6, G.oy + m * s + q / 2);
+  c.textAlign = 'left';
+  let cuenta = 0, total = 0, etiqueta = '';
+  if (id === 'a80' || id === 'alta') {
+    const dias = diasDe(0), n1 = RL.v80, n2 = Math.max(RL.v80, RL.v80h);
+    const rev1 = id === 'a80' ? (deId === 'alta' ? 1 : k) : 1, rev2 = id === 'alta' ? k : (deId === 'alta' ? 1 - k : 0);
+    dias.forEach((di, j) => {
+      let col = P.r;
+      if (j < n1 * rev1) col = P.v; else if (j >= n1 && j < n1 + (n2 - n1) * rev2) col = P.alto;
+      c.fillStyle = col; c.fillRect(G.ox + di.d * s, G.oy + di.m * s, q, q);
+    });
+    cuenta = id === 'alta' ? Math.round(n1 + (n2 - n1) * rev2) : Math.round(n1 * rev1);
+    etiqueta = id === 'alta' ? `${pal[S.v]} al año con emisiones altas` : `${pal[S.v]} de calor intenso al año · ${RL.A.et.toLowerCase()}`;
+  } else {
+    const Y = id === 'hoy' ? RL.yHoy : RL.yNac, dias = diasDe(Y), n = dias.length;
+    const prevY = deId === 'hoy' ? RL.yHoy : deId && deId !== 'nacer' && deId !== 'a80' && deId !== 'alta' ? RL.yNac : null;
+    total = n;
+    dias.forEach((di, j) => {
+      const x = G.ox + di.d * s, y = G.oy + di.m * s;
+      let a = 1;
+      if (id === 'nacer' && nuevo) a = Math.max(0, Math.min(1, (k * 1.6 - j / n * .6)));
+      let col = P.r;
+      if (id !== 'nacer') {
+        const ya = (id === 'normal' && deId === 'hoy') || (id === 'hoy' && deId === 'normal') ? j / n < k : j / n < k || deId === id || (!deId && !nuevo);
+        if (Z.cal[di.gi] && (ya || R.k >= 1)) { col = colorDia(P, Z, di.gi); cuenta++; }
+        else if (prevY && R.k < 1) { const pd = diasDe(prevY).find((o) => o.m === di.m && o.d === di.d); if (pd && Z.cal[pd.gi]) { c.globalAlpha = 1 - k; c.fillStyle = colorDia(P, Z, pd.gi); c.fillRect(x, y, q, q); c.globalAlpha = 1; } }
+      }
+      c.globalAlpha = a; c.fillStyle = col; c.fillRect(x, y, q, q); c.globalAlpha = 1;
+      if (id === 'hoy') {   // puntos: el año en que naciste
+        const pd = diasDe(RL.yNac).find((o) => o.m === di.m && o.d === di.d);
+        if (pd && Z.cal[pd.gi]) { c.globalAlpha = deId === 'normal' ? k : 1; c.fillStyle = P.t; c.beginPath(); c.arc(x + q / 2, y + q / 2, Math.max(1.2, q * .17), 0, 7); c.fill(); c.globalAlpha = 1; }
+      }
+    });
+    if (id === 'nacer') { cuenta = Math.round(total * Math.min(1, nuevo ? k * 1.3 : 1)); etiqueta = `${pal[S.v]} tuvo ${Y}`; }
+    else etiqueta = `de ${total} ${pal[S.v]} de calor intenso en ${Y}`;
+  }
+  $('#cN').textContent = fmt(cuenta); $('#cL').textContent = etiqueta;
+  S.rejGeo = { G, id };
+}
+
+// el calendario de tu vida: una fila por año
+function geoCal(W, H) {
+  const filas = O1 - RL.y0 + 1, L = 40, Rm = W < 500 ? 46 : 74, T = 22;
+  const cw = (W - L - Rm) / 366, rh = Math.max(2.5, Math.min(16, (H - T - 6) / filas));
+  return { L, Rm, T, cw, rh, filas, W, y0: RL.y0 };
+}
+function barCal(G, y, mx) { const n = RL.Z.obs[y - O0]; return [G.W - G.Rm + 6, G.T + (y - G.y0) * G.rh + 1, (G.Rm - 26) * n / Math.max(mx, 1), Math.max(1, G.rh - 3)]; }
+function pintarCal(c, W, H, P, racha, alfaCeldas) {
+  const G = geoCal(W, H), Z = RL.Z, m = RL.mejor;
+  const mIni = m ? m.i : -1, mFin = m ? m.i + m.L : -1;
+  c.globalAlpha = alfaCeldas;
+  c.fillStyle = P.s;
+  for (let mm = 0; mm < 12; mm++) { const doy = Math.round((Date.UTC(2001, mm, 1) - Date.UTC(2001, 0, 1)) / 864e5); c.fillText(W < 500 ? MES3[mm][0].toUpperCase() : MES3[mm], G.L + doy * G.cw, 9); }
+  const mx = Math.max(...Z.obs.slice(G.y0 - O0, O1 - O0 + 1));
+  const h = G.rh > 4 ? G.rh - 1 : G.rh - .4;
+  for (let y = G.y0; y <= O1; y++) {
+    const top = G.T + (y - G.y0) * G.rh, i0 = idxDia(y), i1 = idxDia(y + 1);
+    c.globalAlpha = alfaCeldas; c.fillStyle = P.r; c.fillRect(G.L, top, (i1 - i0) * G.cw, h);
+    for (let i = i0; i < i1; i++) {
+      if (!Z.cal[i]) continue;
+      const enRacha = i >= mIni && i < mFin;
+      c.globalAlpha = alfaCeldas * (enRacha ? 1 : 1 - .72 * racha);
+      c.fillStyle = enRacha && racha > 0 ? P.t : colorDia(P, Z, i);
+      c.fillRect(G.L + (i - i0) * G.cw, top, Math.max(G.cw, .9), h);
+    }
+    c.globalAlpha = alfaCeldas;
+    if (y % 5 === 0 || y === G.y0) { c.fillStyle = P.s; c.textAlign = 'right'; c.fillText(y, G.L - 6, top + G.rh / 2); c.textAlign = 'left'; }
+    const [bx, by, bw, bh] = barCal(G, y, mx);
+    c.fillStyle = NINO.has(y) ? P.v : P.vc; c.fillRect(bx, by, bw, bh);
+    if (RL.Z.obs[y - O0] === mx) { c.fillStyle = P.t; c.fillText(fmt(mx), bx + bw + 3, top + G.rh / 2); }
+  }
+  c.globalAlpha = 1;
+  if (m && racha > 0) {   // rótulo de la racha
+    const f = fechaDe(m.i), y = f.getUTCFullYear(), top = G.T + (y - G.y0) * G.rh;
+    const x = G.L + (m.i - idxDia(y)) * G.cw, t1 = `${fmt(m.L)} ${pal[S.v]} seguid${g('as', 'os')}`, t2 = `desde el ${fechaTxt(m.i)}`;
+    c.globalAlpha = racha; c.font = `700 ${TABLET ? 16 : 14}px Archivo, sans-serif`;
+    const w = Math.max(c.measureText(t1).width, 150), lx = Math.min(Math.max(G.L, x - 10), W - G.Rm - w - 8), ly = top > 70 ? top - 34 : top + G.rh + 18;
+    c.lineWidth = 5; c.strokeStyle = P.f; c.strokeText(t1, lx, ly); c.fillStyle = P.t; c.fillText(t1, lx, ly);
+    c.font = `${TABLET ? 13.5 : 12}px Archivo, sans-serif`; c.strokeText(t2, lx, ly + 17); c.fillStyle = P.s; c.fillText(t2, lx, ly + 17);
+    c.strokeStyle = P.t; c.lineWidth = 1; c.beginPath(); c.moveTo(x + 2, top + (top > 70 ? -1 : G.rh)); c.lineTo(x + 2, top > 70 ? ly + 24 : ly - 12); c.stroke();
+    c.globalAlpha = 1; c.font = `${TABLET ? 13 : 11}px Archivo, sans-serif`;
+  }
+  S.calGeo = G;
+}
+function morphRejCal(c, W, H, P, u) {   // u = 0: el año en cuadritos; u = 1: esa fila dentro del calendario
+  const Gr = geoRej(W, H), Gc = geoCal(W, H), Z = RL.Z, Y = RL.yHoy, top = Gc.T + (Y - Gc.y0) * Gc.rh;
+  c.globalAlpha = u; pintarCal(c, W, H, P, 0, u); c.globalAlpha = 1;
+  const q = Gr.s - Gr.gap, h = Gc.rh > 4 ? Gc.rh - 1 : Gc.rh - .4;
+  diasDe(Y).forEach((di, j) => {
+    const x0 = Gr.ox + di.d * Gr.s, y0 = Gr.oy + di.m * Gr.s, x1 = Gc.L + j * Gc.cw, y1 = top;
+    const lag = Math.min(1, Math.max(0, u * 1.25 - (di.m / 12) * .25));
+    c.fillStyle = colorDia(P, Z, di.gi);
+    c.fillRect(x0 + (x1 - x0) * lag, y0 + (y1 - y0) * lag, q + (Math.max(Gc.cw, .9) - q) * lag, q + (h - q) * lag);
+  });
+  c.globalAlpha = 1 - u; c.fillStyle = P.s; c.textAlign = 'right';
+  for (let m = 0; m < 12; m++) c.fillText(W < 500 ? MES3[m][0].toUpperCase() : MES3[m], Gr.ox - 6, Gr.oy + m * Gr.s + q / 2);
+  c.textAlign = 'left'; c.globalAlpha = 1;
+  $('#capa').hidden = u > .12; S.rejGeo = null;
+}
+function escalasGraf(paso, W, H) {
+  const Z = D[S.v], chico = W < 560, m = { t: 30, r: chico ? 40 : 64, b: 26, l: chico ? 30 : 40 };
+  const fin = paso >= 4 ? P1 : O1 + 1;
+  const ymax = paso >= 4 ? 365 : paso === 0 ? 100 : Math.max(60, d3.max(Z.obs) * 1.12, paso >= 3 ? d3.max(Z.mod.ssp245[2].slice(0, 40)) * 1.1 : 0);
+  const x = d3.scaleLinear([O0, fin], [m.l, W - m.r]), y = d3.scaleLinear([0, ymax], [H - m.b, m.t]);
+  if (paso < 4) y.nice();
+  return { m, x, y, fin, chico };
+}
+function morphBarras(c, W, H, P, u) {   // las barras del calendario giran y se vuelven las barras de la gráfica
+  if (u >= 1) return;
+  pintarCal(c, W, H, P, 0, Math.max(0, 1 - u * 1.6));
+  const Gc = geoCal(W, H), Z = RL.Z, { x, y } = escalasGraf(1, W, H);
+  const mx = Math.max(...Z.obs.slice(Gc.y0 - O0, O1 - O0 + 1)), bw = Math.max(1, (x(O0 + 1) - x(O0)) * .72);
+  for (let Y = O0; Y <= O1; Y++) {
+    const n = Z.obs[Y - O0], fin = [x(Y) - bw / 2, y(n), bw, y(0) - y(n)];
+    const ini = Y >= Gc.y0 ? barCal(Gc, Y, mx) : [x(Y) - bw / 2, y(0), bw, 0];
+    const lag = Math.min(1, Math.max(0, u * 1.3 - (Y - O0) / 40 * .3)), e = d3.easeCubicInOut(lag);
+    c.fillStyle = Y < S.b && S.b <= O1 ? P.s : NINO.has(Y) || u > .5 ? P.v : P.vc;
+    c.globalAlpha = Y < S.b && S.b <= O1 ? .45 + .55 * (1 - e) : 1;
+    c.fillRect(...ini.map((v, i) => v + (fin[i] - v) * e));
+  }
+  c.globalAlpha = 1;
+}
+
+// el enjambre: 1891 distritos, cada uno un punto
+const ENJ = new Map();
+function geoEnj(W, H) { const T = 30, B = 44; return { xs: d3.scaleSqrt([0, 365], [18, W - 22]), T, B, cy: (T + H - B) / 2, H }; }
+function layoutEnj(dec, W, H) {
+  const key = `${S.v}|${dec}|${W}|${H}`; if (ENJ.has(key)) return ENJ.get(key);
+  const G = geoEnj(W, H), ds = S.I.dist, maxH = d3.max(ds, (d) => d.h);
+  const rs = d3.scaleSqrt([0, maxH], [W < 500 ? .8 : 1, W < 500 ? 5 : 8.5]);
+  const prev = [...ENJ.values()].find((l) => l.W === W && l.H === H && l.v === S.v);
+  const nodes = ds.map((d, i) => { const v = valorMapa(d, dec); return { i, v, r: rs(d.h || 0), x: prev ? prev.x[i] : G.xs(v), y: prev ? prev.y[i] : G.cy + ((i * 0.618034) % 1 - .5) * 40 }; });
+  const sim = d3.forceSimulation(nodes).force('x', d3.forceX((n) => G.xs(n.v)).strength(.9)).force('y', d3.forceY(G.cy).strength(.035))
+    .force('c', d3.forceCollide((n) => n.r + .35).iterations(2)).stop();
+  for (let t = 0; t < 130; t++) sim.tick();
+  const L = { W, H, v: S.v, x: new Float32Array(ds.length), y: new Float32Array(ds.length), r: new Float32Array(ds.length), val: new Float32Array(ds.length) };
+  nodes.forEach((n) => { L.x[n.i] = n.x; L.y[n.i] = Math.max(G.T + n.r, Math.min(H - G.B - n.r, n.y)); L.r[n.i] = n.r; L.val[n.i] = n.v; });
+  ENJ.set(key, L); return L;
+}
+function pintarEnj(c, W, H, P, esc, k, de) {
+  const G = geoEnj(W, H), L = layoutEnj(esc.dec, W, H), e = d3.easeCubicInOut(k);
+  const Lp = de && de.k === 'enj' && R.k < 1 ? layoutEnj(de.dec, W, H) : null;
+  const cls = clases(S.v), ds = S.I.dist, base = RL.base;
+  // guías: lo normal y el doble
+  const guias = [[36, 'lo normal'], [73, 'el doble'], [182, 'medio año'], [365, 'todo el año']];
+  c.font = `${TABLET ? 13 : 11}px Archivo, sans-serif`;
+  guias.forEach(([v, t], gi) => {
+    const x = G.xs(v); c.strokeStyle = P.s; c.globalAlpha = gi < 2 ? .5 : .25; c.setLineDash([3, 4]); c.beginPath(); c.moveTo(x, G.T - 6); c.lineTo(x, H - G.B + 6); c.stroke(); c.setLineDash([]);
+    c.globalAlpha = 1; c.fillStyle = P.s; c.textAlign = v === 365 ? 'right' : 'center'; c.fillText(t, x, H - G.B + 18); c.fillText(fmt(v), x, H - G.B + 33);
+  });
+  c.textAlign = 'left';
+  const mio = ds.findIndex((d) => d.u === S.u);
+  const pos = (i) => (Lp ? [Lp.x[i] + (L.x[i] - Lp.x[i]) * e, Lp.y[i] + (L.y[i] - Lp.y[i]) * e, Lp.val[i] + (L.val[i] - Lp.val[i]) * e] : [L.x[i], L.y[i], L.val[i]]);
+  const entra = !de || de.k !== 'enj';
+  for (let i = 0; i < ds.length; i++) {
+    if (i === mio) continue;
+    const [x, y, v] = pos(i);
+    c.globalAlpha = entra ? Math.min(1, k * 1.5) : 1;
+    c.fillStyle = colorDe(cls, v); c.beginPath(); c.arc(entra ? G.xs(0) + (x - G.xs(0)) * e : x, y, L.r[i], 0, 7); c.fill();
+  }
+  c.globalAlpha = 1;
+  if (mio >= 0) {
+    const [x, y, v] = pos(mio), r = Math.max(6, L.r[mio] + 2);
+    c.fillStyle = colorDe(cls, v); c.strokeStyle = P.t; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
+    const t = `${DIST.n}: ${fmt(v)}`; c.font = `700 ${TABLET ? 15 : 13}px Archivo, sans-serif`;
+    const w = c.measureText(t).width, lx = x + r + 8 + w > W ? x - r - 8 - w : x + r + 8;
+    c.lineWidth = 5; c.strokeStyle = P.f; c.strokeText(t, lx, y); c.fillStyle = P.t; c.fillText(t, lx, y);
+  }
+  S.enjGeo = { L, mio };
+}
+function tipEscena(ev) {
+  if (!D || !RL) return;
+  const a = ESC_[R.a], tip = $('#gTip'), box = $('#esc'), r = box.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+  let html = null;
+  if (a.k === 'rej' && S.rejGeo && (a.id === 'normal' || a.id === 'hoy' || a.id === 'nacer')) {
+    const G = S.rejGeo.G, d = Math.floor((x - G.ox) / G.s), m = Math.floor((y - G.oy) / G.s);
+    const Y = a.id === 'hoy' ? RL.yHoy : RL.yNac, di = m >= 0 && m < 12 && d >= 0 && d < 31 ? diasDe(Y).find((o) => o.m === m && o.d === d) : null;
+    if (di) { const Z = RL.Z, L = Z.racha[di.gi]; html = `<b>${fechaTxt(di.gi)}</b><br>${Z.cal[di.gi] ? `${sing[S.v]} de calor intenso${L >= 3 ? ` · ola de ${L} ${pal[S.v]}` : ''}` : `<span class="t-sub">${sing[S.v]} normal</span>`}`; }
+  } else if (a.k === 'cal' && S.calGeo) {
+    const G = S.calGeo, row = Math.floor((y - G.T) / G.rh), col = Math.floor((x - G.L) / G.cw);
+    if (row >= 0 && row < G.filas && col >= 0 && col <= 365) {
+      const Y = G.y0 + row, i = idxDia(Y) + col;
+      if (i < idxDia(Y + 1)) { const Z = RL.Z, L = Z.racha[i]; html = `<b>${fechaTxt(i)}</b>${Y >= S.b ? ` · tenías ${Y - S.b} años` : ''}<br>${Z.cal[i] ? `${sing[S.v]} de calor intenso${L >= 3 ? ` · ola de ${L} ${pal[S.v]}` : ''}` : `<span class="t-sub">${sing[S.v]} normal</span>`}`; }
+    }
+  } else if (a.k === 'enj' && S.enjGeo) {
+    const { L } = S.enjGeo; let best = -1, bd = 1e9;
+    for (let i = 0; i < L.x.length; i++) { const dd = (L.x[i] - x) ** 2 + (L.y[i] - y) ** 2; if (dd < bd) { bd = dd; best = i; } }
+    if (best >= 0 && bd < (L.r[best] + 8) ** 2) { const d = S.I.dist[best]; html = `<b>${d.n}</b> <span class="t-sub">${d.p}, ${d.d}</span><br>${fmt(L.val[best])} ${pal[S.v]} al año · ${d.h ? `${fmt(d.h)} habitantes` : 'sin dato de población'}`; }
+  }
+  if (!html) { tip.hidden = true; return; }
+  tip.innerHTML = html; tip.hidden = false; colocar(tip, x, y, r.width);
+}
+function colocar(tip, x, y, W) {
+  const w = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(W - w, x - w / 2)) + 'px'; tip.style.top = Math.max(0, y - tip.offsetHeight - 12) + 'px';
+}
 
 let G = null;
 function grafica(anim, rehacer) {
   if (!D) return;
-  const box = $('#graf'), W = box.clientWidth, H = box.clientHeight; if (W < 120 || H < 120) return;
-  const Z = D[S.v], paso = S.paso, chico = W < 560;
-  const m = { t: 30, r: chico ? 40 : 64, b: 26, l: chico ? 30 : 40 };
+  const box = $('#esc'), W = box.clientWidth, H = box.clientHeight; if (W < 120 || H < 120) return;
+  const Z = D[S.v], paso = S.paso;
+  const { m, x, y, fin, chico } = escalasGraf(paso, W, H);
   const svg = d3.select('#svg').attr('viewBox', `0 0 ${W} ${H}`);
   if (!G || rehacer && G.W !== W) { svg.selectAll('*').remove(); G = null; }
   if (!G) {
@@ -279,11 +571,6 @@ function grafica(anim, rehacer) {
     G.cruz = svg.append('line').attr('class', 'cruz').style('opacity', 0);
     G.zona = svg.append('rect').attr('fill', 'transparent');
   }
-  const fin = paso >= 4 ? P1 : O1 + 1;
-  const ymax = paso >= 4 ? 365 : paso === 0 ? 100 : Math.max(60, d3.max(Z.obs) * 1.12, paso >= 3 ? d3.max(Z.mod.ssp245[2].slice(0, 40)) * 1.1 : 0);
-  const x = d3.scaleLinear([O0, fin], [m.l, W - m.r]);
-  const y = d3.scaleLinear([0, ymax], [H - m.b, m.t]);
-  if (paso < 4) y.nice();
   const dur = anim && MOV ? 900 : 0;
   const tr = d3.transition().duration(dur).ease(d3.easeCubicInOut);
   const anos = d3.range(O0, P1 + 1);
@@ -382,8 +669,10 @@ function grafica(anim, rehacer) {
   if (paso >= 2 && paso <= 3) ley.push(`<span class="ley-chip"><i style="background:var(--tinta);height:2px"></i>tendencia</span>`);
   if (paso >= 3) ley.push(`<span class="ley-chip"><i style="background:var(--vb);border-top:2px solid var(--v)"></i>${S.I.meta.modelos.length} modelos: mediana y rango del 80 %${paso >= 5 ? ', emisiones intermedias' : ''}</span>`);
   if (paso >= 5) ley.push(`<span class="ley-chip"><i style="background:var(--alto);border-top:2px dashed var(--alto-l)"></i>emisiones altas</span>`);
-  $('#gLey').innerHTML = ley.join('');
-  $('#gSub').textContent = paso >= 4 ? `${pal[S.v]} al año que pasan el umbral de 1981–2010 · de 1981 a 2100` : `${pal[S.v]} al año que pasan el umbral de 1981–2010`;
+  if (ESC_[R.a].k === 'graf') {
+    $('#gLey').innerHTML = ley.join('');
+    $('#gSub').textContent = paso >= 4 ? `${pal[S.v]} al año que pasan el umbral de 1981–2010 · de 1981 a 2100` : `${pal[S.v]} al año que pasan el umbral de 1981–2010`;
+  }
 
   // interacción
   G.zona.attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b)
@@ -437,8 +726,10 @@ function generaciones() {
     tip.innerHTML = `<b>Nacidos en ${t.dataset.g}</b>, a los ${t.dataset.a} años (${Y})<br>${v == null ? '<span class="t-sub">sin datos</span>' : `${fmt(v)} ${p} de calor intenso ${Y <= O1 ? '· observado' : '· mediana de modelos'}`}`;
     tip.hidden = false; colocar(tip, px, py - 6, W);
   }).on('pointerleave', () => { $('#genTip').hidden = true; });
-  const v40a = media([1998, 1999, 2000, 2001, 2002].map((Y) => valorAnio(Z, Y)));
-  $('#genP').innerHTML = `Cada fila es una generación de ${DIST.n}; cada cuadrito, un año de su vida, del nacimiento a los 80. Quien nació en 1960 llegó a sus 40 con ${unas()} <b>${fmt(v40a)} ${p}</b> de calor intenso al año. Quien nació en 2020 llegaría a sus 40 con <b>${fmt(valorAnio(Z, 2060))}</b>, con emisiones intermedias.`;
+  const E = S.b + 25 <= O1 ? 25 : Math.max(0, O1 - S.b), yo = valorAnio(Z, S.b + E), bebe = valorAnio(Z, 2025 + E);
+  $('#genP').innerHTML = `Cada fila es una generación de ${DIST.n}; cada cuadrito, un año de su vida, del nacimiento a los 80. `
+    + (yo != null ? `${E ? `Tú llegaste a tus ${E} años` : 'Tú naciste'} con <b>${fmt(yo)} ${p}</b> de calor intenso al año. ` : '')
+    + `Quien nace en 2025 ${E ? `llegaría a sus ${E}, en ${2025 + E},` : 'nacería'} con <b>${fmt(bebe)}</b>, con emisiones intermedias.`;
   $('#genLey').innerHTML = leyendaClases(cls, p) + `<span class="ley-chip" style="margin-top:6px"><i style="border:1px dashed var(--suave)"></i>vacío: sin datos (antes de 1981 o después de 2100)</span><span class="ley-chip"><i style="background:var(--tinta);width:2px"></i>hoy</span> Hasta 2020, observado; después, mediana de los modelos.`;
 }
 function leyendaClases(cls, p) {
@@ -456,9 +747,16 @@ async function cargarGeo() {
     rs.forEach((r) => { for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); y0 = Math.min(y0, r[i + 1]); y1 = Math.max(y1, r[i + 1]); } });
     S.geo.set(u, { rs, bb: [x0, x1, y0, y1] });
   }
+  try {   // límites de departamento (referencia)
+    const dj = await (await fetch('datos/dep.json')).json();
+    S.dep = Object.values(dj).flatMap((an) => an.map((a) => { const out = new Float32Array(a.length); let px = 0, py = 0; for (let i = 0; i < a.length; i += 2) { px += a[i]; py += a[i + 1]; out[i] = px / 1000; out[i + 1] = py / 1000; } return out; }));
+  } catch (e) { S.dep = []; }
 }
+// pocas ciudades, solo para orientarse; no compiten con el color de los distritos
+const CIUDADES = [['Piura', -80.63, -5.19], ['Chiclayo', -79.84, -6.77], ['Trujillo', -79.03, -8.11], ['Lima', -77.03, -12.05],
+  ['Arequipa', -71.54, -16.40], ['Cusco', -71.97, -13.53], ['Puno', -70.02, -15.84], ['Iquitos', -73.25, -3.75], ['Huancayo', -75.21, -12.07], ['Pucallpa', -74.55, -8.38], ['Tacna', -70.25, -18.01]];
 const PERU = [-81.4, -68.6, -18.4, -0.0];
-let bbActual = PERU.slice(), valsPrev = null, mapaPaths = new Map();
+let bbActual = PERU.slice(), valsPrev = null, mapaPaths = new Map(), mapaVisto = false;
 function valorMapa(d, i) { return i < 4 ? d[S.v].m[i] : d[S.v].m[i + (S.esc === 'ssp585' ? 4 : 0)]; }
 function bbDep() {
   const dep = DIST.d; let b = [1e9, -1e9, 1e9, -1e9];
@@ -490,6 +788,22 @@ function mapa(t = 1, vals = null) {
     c.fillStyle = colorDe(cls, val); c.fill(p);
     c.strokeStyle = borde; c.lineWidth = zoom ? .6 : .25; c.stroke(p);
   });
+  // referencias: límites de departamento y ciudades
+  c.strokeStyle = css('--tinta'); c.globalAlpha = .28; c.lineWidth = zoom ? 1.2 : .8; c.beginPath();
+  (S.dep || []).forEach((r) => { c.moveTo(px(r[0]), py(r[1])); for (let j = 2; j < r.length; j += 2) c.lineTo(px(r[j]), py(r[j + 1])); });
+  c.stroke(); c.globalAlpha = 1;
+  const lejos = (x, y) => !DIST || Math.hypot(px(DIST.x) - x, py(DIST.y) - y) > 46;
+  c.font = `${TABLET ? 13 : 11.5}px Archivo, sans-serif`; c.textBaseline = 'middle';
+  CIUDADES.forEach(([n, lon, lat]) => {
+    if (lon < bb[0] || lon > bb[1] || lat < bb[2] || lat > bb[3]) return;
+    if (!zoom && W < 500 && !['Lima', 'Piura', 'Arequipa', 'Iquitos', 'Cusco'].includes(n)) return;
+    const x = px(lon), y = py(lat); if (!lejos(x, y) || n === DIST.n) return;
+    const der = lon < -78.5;   // en la costa norte el rótulo va hacia el mar
+    c.fillStyle = css('--tenue'); c.beginPath(); c.arc(x, y, 2, 0, 7); c.fill();
+    c.textAlign = der ? 'right' : 'left'; c.lineWidth = 3; c.strokeStyle = borde;
+    c.strokeText(n, x + (der ? -6 : 6), y); c.fillText(n, x + (der ? -6 : 6), y);
+  });
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
   const sel = mapaPaths.get(S.u);
   if (sel) {
     c.strokeStyle = css('--tinta'); c.lineWidth = 2.2; c.stroke(sel);
@@ -525,9 +839,9 @@ function irDecada(i, anim = true) {
   const paso = (t) => { const k = Math.min(1, (t - t0) / 550); mapa(d3.easeCubicInOut(k), despues); if (k < 1) requestAnimationFrame(paso); else valsPrev = null; };
   requestAnimationFrame(paso);
 }
-function animarZoom(dest) {
+function animarZoom(dest, dur = 750) {
   const desde = bbActual.slice(), t0 = performance.now();
-  const paso = (t) => { const k = MOV ? Math.min(1, (t - t0) / 750) : 1, e = d3.easeCubicInOut(k); bbActual = desde.map((v, i) => v + (dest[i] - v) * e); mapa(); if (k < 1) requestAnimationFrame(paso); };
+  const paso = (t) => { const k = MOV ? Math.min(1, (t - t0) / dur) : 1, e = d3.easeCubicInOut(k); bbActual = desde.map((v, i) => v + (dest[i] - v) * e); mapa(); if (k < 1) requestAnimationFrame(paso); };
   requestAnimationFrame(paso);
 }
 let play = null;
@@ -607,10 +921,10 @@ async function tomarLugar(u) {
 }
 function terminar() {   // la primera vez que la frase queda completa, baja sola al resultado
   guiar();
-  if (F.anio && F.lugar && !F.bajo) { F.bajo = true; setTimeout(() => $('#titular').scrollIntoView({ behavior: MOV ? 'smooth' : 'auto' }), 450); }
+  if (F.anio && F.lugar && !F.bajo) { F.bajo = true; setTimeout(() => $('#relato').scrollIntoView({ behavior: MOV ? 'smooth' : 'auto' }), 450); }
 }
 function otraPersona() {   // para pasar la tablet a la siguiente persona
-  F.anio = F.lugar = F.bajo = false; S.zoom = 'peru'; $('#otra').hidden = true;
+  F.anio = F.lugar = F.bajo = false; S.zoom = 'dep'; mapaVisto = false; $('#otra').hidden = true;
   scrollTo({ top: 0, behavior: 'auto' });
   elegir('150132', 1990).then(() => setTimeout(() => $('#anio').focus(), 250));
 }
@@ -651,11 +965,11 @@ async function iniciar() {
   anio.addEventListener('focus', () => anio.select());
   anio.addEventListener('blur', () => { anio.value = F.anio ? S.b : (anio.value.length === 4 ? anio.value : ''); if (!F.anio) guiar(); });
   anio.addEventListener('keydown', (e) => { if (e.key === 'Enter') anio.blur(); });
-  $('#ir').addEventListener('click', () => $('#titular').scrollIntoView({ behavior: MOV ? 'smooth' : 'auto' }));
+  $('#ir').addEventListener('click', () => $('#relato').scrollIntoView({ behavior: MOV ? 'smooth' : 'auto' }));
   $('#otra').addEventListener('click', otraPersona);
   addEventListener('scroll', () => { $('#otra').hidden = !(F.anio && F.lugar) || scrollY < innerHeight * .8; }, { passive: true });
   $('#ubicar').addEventListener('click', ubicar);
-  document.querySelectorAll('.titular .seg button').forEach((b) => b.addEventListener('click', () => { S.v = b.dataset.v; history.replaceState(null, '', `#${S.u}-${S.b}-${S.v}`); pintarTodo(true); }));
+  document.querySelectorAll('#vSeg button').forEach((b) => b.addEventListener('click', () => { S.v = b.dataset.v; history.replaceState(null, '', F.anio && F.lugar ? `#${S.u}-${S.b}-${S.v}` : location.pathname); pintarTodo(); }));
   document.querySelectorAll('#escSeg button').forEach((b) => b.addEventListener('click', () => {
     S.esc = b.dataset.e; document.querySelectorAll('#escSeg button').forEach((x) => x.setAttribute('aria-selected', x === b)); irDecada(S.dec);
   }));
@@ -667,19 +981,25 @@ async function iniciar() {
   cm.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') tocarMapa(e, false); });
   cm.addEventListener('pointerleave', () => { $('#mapaTip').hidden = true; });
   cm.addEventListener('click', (e) => tocarMapa(e, true));
-  const cc = $('#cal');
-  cc.addEventListener('pointermove', tipCal); cc.addEventListener('pointerdown', tipCal);
-  cc.addEventListener('pointerleave', () => { $('#calTip').hidden = true; });
-
-  new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting && !calRevelado) { calRevelado = true; if (MOV) animarCal(); } }), { threshold: .25 }).observe(cc);
-  let mapaVisto = false;
-  new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting && !mapaVisto && MOV) { mapaVisto = true; irDecada(0, false); setTimeout(reproducir, 700); } }), { threshold: .45 }).observe(cm);
-  let rz; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => { if (!D) return; dibujarCal(1); grafica(false, true); generaciones(); mapa(); }, 120); }).observe(document.body);
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { rotularTema(); D && pintarTodo(false); });
+  const ce = $('#lienzo');
+  ce.addEventListener('pointermove', tipEscena); ce.addEventListener('pointerdown', tipEscena);
+  ce.addEventListener('pointerleave', () => { $('#gTip').hidden = true; });
+  // el mapa empieza en tu departamento y se aleja hasta el Perú; luego recorre las décadas
+  new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting || mapaVisto) return;
+    mapaVisto = true; irDecada(3, false);
+    if (!MOV) { S.zoom = 'peru'; bbActual = PERU.slice(); textoMapa(); mapa(); return; }
+    setTimeout(() => { S.zoom = 'peru'; textoMapa(); animarZoom(PERU, 1600); }, 900);
+    setTimeout(() => { irDecada(0); setTimeout(reproducir, 600); }, 3000);
+  }), { threshold: .45 }).observe(cm);
+  let rz, tam = ''; new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => {
+    if (!D) return; const t = `${innerWidth}x${innerHeight}`; if (t !== tam) { tam = t; ENJ.clear(); }
+    grafica(false, true); irEscena(R.a, false); generaciones(); mapa(); }, 120); }).observe(document.body);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { rotularTema(); D && pintarTodo(); });
   $('#tema').addEventListener('click', () => {
     const t = oscuro() ? 'light' : 'dark';
     document.documentElement.dataset.theme = t; try { localStorage.setItem('tema', t); } catch (e) { /* sin almacenamiento */ }
-    rotularTema(); if (D) pintarTodo(false);
+    rotularTema(); if (D) pintarTodo();
   });
   rotularTema();
 }

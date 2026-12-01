@@ -4,13 +4,15 @@ Pieza interactiva sobre noches y días de calor intenso en los 1891 distritos de
 
 **Ver:** https://luiscontreras73.github.io/calor-en-tu-distrito/
 
-Escribe tu año de nacimiento y tu distrito, o usa tu ubicación. La página muestra:
+Escribe tu año de nacimiento y tu distrito, o usa tu ubicación. Al bajar, una sola escena se transforma y cuenta tu historia:
 
-- cuántas noches o días de calor intenso había cuando naciste, en 2011–2020 y a tus 80 años;
-- el calendario de tu vida, día por día;
-- la serie completa con su tendencia y lo que proyectan 12 modelos climáticos en dos escenarios;
-- lo que le toca a cada generación;
-- el mapa del Perú, década por década.
+- tu primer año, noche por noche, y cuántas fueron de calor intenso;
+- un año típico de la última década, comparado con el tuyo;
+- el calendario de tu vida y tu racha más larga;
+- la tendencia de 1981 a 2020 y lo que proyectan 12 modelos climáticos;
+- tu año a los 80, en dos escenarios de emisiones;
+- tu distrito entre los 1891 del Perú, y el mapa década por década;
+- lo que le toca a quien nace hoy.
 
 ## Datos y método
 
